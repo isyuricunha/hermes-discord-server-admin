@@ -5,7 +5,8 @@ Two tools, registered through Hermes's public plugin API
 Hermes core files are patched.
 
 - ``discord_channels`` — channels, categories, per-channel permission
-  overwrites (RBAC), channel/category ordering, and webhooks.
+  overwrites (RBAC), channel/category ordering, webhooks, and messages
+  (send/edit/delete, with optional file/image attachment and replies).
 - ``discord_roles_members`` — roles (name, color, permissions, hoist,
   mentionable, ordering), role assignment, invites, the audit log, and
   member management (nickname, timeout, kick, ban).
@@ -58,6 +59,7 @@ logger = logging.getLogger(__name__)
 DISCORD_API_BASE = "https://discord.com/api/v10"
 _TIMEOUT = 15
 _RESPONSE_BODY_MAX_BYTES = 1_000_000
+_MAX_UPLOAD_BYTES = 8 * 1024 * 1024  # conservative; default bot upload cap is higher but varies by server boost tier
 
 _DESTRUCTIVE_ACTIONS = frozenset({"delete_channel", "delete_role", "kick_member", "ban_member"})
 
@@ -179,6 +181,75 @@ def _discord_request(
                 retry_after = 1.0
             time.sleep(min(retry_after, 10.0))
             return _discord_request(method, path, token, body, _retried=True)
+        error_body = ""
+        try:
+            error_body = exc.read(_RESPONSE_BODY_MAX_BYTES).decode("utf-8", errors="replace")
+        except Exception:
+            pass
+        raise DiscordAPIError(exc.code, error_body) from exc
+
+
+def _discord_upload_file(
+    method: str,
+    path: str,
+    token: str,
+    payload: Dict[str, Any],
+    file_path: str,
+) -> Any:
+    """multipart/form-data upload — Discord requires this specific shape for attachments,
+    a plain JSON body (as used everywhere else in this plugin) cannot carry file bytes."""
+    if not os.path.isfile(file_path):
+        raise FileNotFoundError(f"No such file: {file_path}")
+    size = os.path.getsize(file_path)
+    if size > _MAX_UPLOAD_BYTES:
+        raise ValueError(f"File is {size} bytes, exceeds the {_MAX_UPLOAD_BYTES}-byte upload cap.")
+    with open(file_path, "rb") as fh:
+        file_bytes = fh.read()
+
+    filename = os.path.basename(file_path)
+    import mimetypes
+    import uuid
+    content_type = mimetypes.guess_type(filename)[0] or "application/octet-stream"
+    boundary = uuid.uuid4().hex
+
+    parts: List[bytes] = [
+        (
+            f"--{boundary}\r\n"
+            f'Content-Disposition: form-data; name="payload_json"\r\n'
+            f"Content-Type: application/json\r\n\r\n"
+            f"{json.dumps(payload)}\r\n"
+        ).encode("utf-8"),
+        (
+            f"--{boundary}\r\n"
+            f'Content-Disposition: form-data; name="files[0]"; filename="{filename}"\r\n'
+            f"Content-Type: {content_type}\r\n\r\n"
+        ).encode("utf-8")
+        + file_bytes
+        + b"\r\n",
+        f"--{boundary}--\r\n".encode("utf-8"),
+    ]
+    data = b"".join(parts)
+
+    url = f"{DISCORD_API_BASE}{path}"
+    req = urllib.request.Request(
+        url,
+        data=data,
+        method=method,
+        headers={
+            "Authorization": f"Bot {token}",
+            "Content-Type": f"multipart/form-data; boundary={boundary}",
+            "User-Agent": "hermes-discord-server-admin-plugin (https://github.com/Ryvexam/hermes-discord-server-admin-plugin)",
+        },
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=_TIMEOUT) as resp:
+            if resp.status == 204:
+                return None
+            raw = resp.read(_RESPONSE_BODY_MAX_BYTES + 1)
+            if len(raw) > _RESPONSE_BODY_MAX_BYTES:
+                raise DiscordAPIError(502, "response body too large")
+            return json.loads(raw.decode("utf-8"))
+    except urllib.error.HTTPError as exc:
         error_body = ""
         try:
             error_body = exc.read(_RESPONSE_BODY_MAX_BYTES).decode("utf-8", errors="replace")
@@ -421,6 +492,71 @@ def _channels_handler(args: Dict[str, Any], **_kw: Any) -> str:
             _discord_request("DELETE", f"/channels/{args['channel_id']}/permissions/{args['target_id']}", token)
             return tool_result(success=True, message=f"Permission overwrite removed from channel {args['channel_id']} for {args['target_id']}.")
 
+        if action == "send_message":
+            content = str(args.get("content") or "").strip()
+            file_path = args.get("file_path")
+            if not content and not file_path:
+                return tool_error("send_message needs 'content' and/or 'file_path'.")
+            if len(content) > 2000:
+                return tool_error(
+                    f"content is {len(content)} chars, Discord's limit is 2000. "
+                    "Split it into multiple send_message calls instead of truncating."
+                )
+            # Deny-by-default on mentions: nothing pings unless explicitly listed here,
+            # so an agent can't accidentally @everyone/@here via message content.
+            allowed_mentions: Dict[str, Any] = {"parse": []}
+            mention_users = args.get("mention_user_ids") or []
+            mention_roles = args.get("mention_role_ids") or []
+            if mention_users:
+                allowed_mentions["users"] = list(mention_users)
+            if mention_roles:
+                allowed_mentions["roles"] = list(mention_roles)
+            body: Dict[str, Any] = {"allowed_mentions": allowed_mentions}
+            if content:
+                body["content"] = content
+            if args.get("reply_to_message_id"):
+                body["message_reference"] = {"message_id": args["reply_to_message_id"]}
+            if args.get("dry_run"):
+                return tool_result(dry_run=True, method="POST", path=f"/channels/{args['channel_id']}/messages", body=body, file_path=file_path)
+            if file_path:
+                msg = _discord_upload_file("POST", f"/channels/{args['channel_id']}/messages", token, body, file_path)
+            else:
+                msg = _discord_request("POST", f"/channels/{args['channel_id']}/messages", token, body)
+            return tool_result(success=True, message_id=msg.get("id"), channel_id=args["channel_id"])
+
+        if action == "edit_message":
+            content = str(args.get("content") or "").strip()
+            if not content:
+                return tool_error("edit_message needs non-empty 'content'.")
+            if len(content) > 2000:
+                return tool_error(f"content is {len(content)} chars, Discord's limit is 2000.")
+            body = {"content": content}
+            path = f"/channels/{args['channel_id']}/messages/{args['message_id']}"
+            if args.get("dry_run"):
+                return tool_result(dry_run=True, method="PATCH", path=path, body=body)
+            msg = _discord_request("PATCH", path, token, body)
+            return tool_result(success=True, message_id=msg.get("id"), channel_id=args["channel_id"])
+
+        if action == "delete_message":
+            path = f"/channels/{args['channel_id']}/messages/{args['message_id']}"
+            if args.get("dry_run"):
+                return tool_result(dry_run=True, method="DELETE", path=path)
+            _discord_request("DELETE", path, token)
+            return tool_result(success=True, message=f"Message {args['message_id']} deleted.")
+
+        if action == "list_messages":
+            limit = int(args.get("limit") or 20)
+            msgs = _discord_request("GET", f"/channels/{args['channel_id']}/messages?limit={limit}", token)
+            return tool_result(success=True, messages=[
+                {
+                    "id": m.get("id"),
+                    "author": (m.get("author") or {}).get("username"),
+                    "content": m.get("content"),
+                    "timestamp": m.get("timestamp"),
+                }
+                for m in msgs
+            ])
+
         return tool_error(f"Unknown discord_channels action: {action}")
 
     except KeyError as exc:
@@ -635,7 +771,16 @@ _CHANNELS_SCHEMA = {
         "reorder_channels(guild_id, positions:[{id,position}]), "
         "set_channel_permission(channel_id, target_id, target_type, allow, deny), "
         "remove_channel_permission(channel_id, target_id), list_channel_permissions(channel_id), "
-        "create_webhook(channel_id, name), list_webhooks(channel_id), delete_webhook(webhook_id). "
+        "create_webhook(channel_id, name), list_webhooks(channel_id), delete_webhook(webhook_id), "
+        "send_message(channel_id, content?, file_path?, mention_user_ids?, mention_role_ids?, "
+        "reply_to_message_id?) [posts as this bot; content and/or file_path (local path to an "
+        "image/file to attach, e.g. a chart you just generated) — at least one required; to tag "
+        "someone, put <@user_id> or <@&role_id> in content AND list that id in "
+        "mention_user_ids/mention_role_ids — nothing pings unless explicitly allow-listed here, "
+        "so plain content can never trigger @everyone/@here], "
+        "edit_message(channel_id, message_id, content) [edits this bot's own prior message], "
+        "delete_message(channel_id, message_id), "
+        "list_messages(channel_id, limit?) [read recent channel history for context, e.g. before replying]. "
         "Every mutating action accepts dry_run:true to preview without executing."
     ),
     "parameters": {
@@ -649,6 +794,7 @@ _CHANNELS_SCHEMA = {
                     "archive_channel", "delete_channel", "reorder_channels",
                     "set_channel_permission", "remove_channel_permission",
                     "create_webhook", "list_webhooks", "delete_webhook",
+                    "send_message", "edit_message", "delete_message", "list_messages",
                 ],
             },
             "guild_id": {"type": "string"},
@@ -680,6 +826,13 @@ _CHANNELS_SCHEMA = {
             "raw_allow": {"type": "integer"},
             "raw_deny": {"type": "integer"},
             "webhook_id": {"type": "string"},
+            "content": {"type": "string", "description": "Message text for send_message/edit_message, max 2000 chars"},
+            "file_path": {"type": "string", "description": "send_message: local filesystem path to a file/image to attach (max 8MB)"},
+            "message_id": {"type": "string", "description": "For edit_message/delete_message"},
+            "mention_user_ids": {"type": "array", "items": {"type": "string"}, "description": "User IDs allowed to be pinged by this send_message call"},
+            "mention_role_ids": {"type": "array", "items": {"type": "string"}, "description": "Role IDs allowed to be pinged by this send_message call"},
+            "reply_to_message_id": {"type": "string"},
+            "limit": {"type": "integer", "description": "list_messages: how many recent messages to fetch, default 20"},
             "dry_run": {"type": "boolean"},
         },
         "required": ["action"],

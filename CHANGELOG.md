@@ -1,5 +1,27 @@
 # Changelog
 
+## 1.2.0 — 2026-07-31
+
+Messages. Kanban/cron-triggered agent runs execute under the `cli`
+platform surface, which never had Discord's built-in message tools —
+until now, an agent working a background task had no way to actually
+post to a channel, only administer it.
+
+- `discord_channels`: `send_message` (content and/or a local
+  `file_path` attachment — e.g. a chart/image the agent just
+  generated — plus optional `reply_to_message_id`), `edit_message`,
+  `delete_message`, `list_messages` (read recent history for
+  context/continuity).
+- Mentions are deny-by-default per call: nothing pings unless the
+  target id is explicitly passed in `mention_user_ids`/
+  `mention_role_ids`, so a message's own text can never trigger
+  `@everyone`/`@here`.
+- File uploads use real `multipart/form-data` (Discord requires this
+  shape for attachments — a JSON body can't carry file bytes), capped
+  at 8MB, no third-party dependency.
+- 89 unit tests (up from 69), still fully mocked — including a real
+  multipart-body assertion for the upload path.
+
 ## 1.1.0 — 2026-07-31
 
 Full server-management coverage.

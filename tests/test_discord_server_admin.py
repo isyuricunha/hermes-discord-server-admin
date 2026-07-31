@@ -292,6 +292,176 @@ class TestChannels:
         assert json.loads(result)["success"] is True
         mock_req.assert_called_once_with("DELETE", "/webhooks/700", "test-bot-token")
 
+    def test_send_message_empty_content_errors(self):
+        result = dsa._channels_handler({"action": "send_message", "channel_id": "900", "content": "  "})
+        assert "content" in result and "file_path" in result
+
+    def test_send_message_too_long_errors(self):
+        result = dsa._channels_handler({"action": "send_message", "channel_id": "900", "content": "x" * 2001})
+        assert "2000" in result
+
+    def test_send_message_default_denies_all_mentions(self):
+        with patch.object(dsa, "_discord_request", return_value={"id": "1"}) as mock_req:
+            dsa._channels_handler({"action": "send_message", "channel_id": "900", "content": "hi"})
+        body = mock_req.call_args[0][3]
+        assert body["allowed_mentions"] == {"parse": []}
+
+    def test_send_message_explicit_mentions_allowed(self):
+        with patch.object(dsa, "_discord_request", return_value={"id": "1"}):
+            with patch.object(dsa, "_discord_request", return_value={"id": "1"}) as mock_req:
+                dsa._channels_handler({
+                    "action": "send_message", "channel_id": "900", "content": "hi",
+                    "mention_user_ids": ["285069686524084225"],
+                })
+        body = mock_req.call_args[0][3]
+        assert body["allowed_mentions"] == {"parse": [], "users": ["285069686524084225"]}
+
+    def test_send_message_success(self):
+        with patch.object(dsa, "_discord_request", return_value={"id": "555"}) as mock_req:
+            result = dsa._channels_handler({"action": "send_message", "channel_id": "900", "content": "hello team"})
+        import json
+        data = json.loads(result)
+        assert data["success"] is True
+        assert data["message_id"] == "555"
+        mock_req.assert_called_once_with(
+            "POST", "/channels/900/messages", "test-bot-token",
+            {"content": "hello team", "allowed_mentions": {"parse": []}},
+        )
+
+    def test_send_message_reply_to(self):
+        with patch.object(dsa, "_discord_request", return_value={"id": "556"}) as mock_req:
+            dsa._channels_handler({
+                "action": "send_message", "channel_id": "900", "content": "following up",
+                "reply_to_message_id": "554",
+            })
+        body = mock_req.call_args[0][3]
+        assert body["message_reference"] == {"message_id": "554"}
+
+    def test_send_message_dry_run(self):
+        with patch.object(dsa, "_discord_request") as mock_req:
+            result = dsa._channels_handler({"action": "send_message", "channel_id": "900", "content": "preview", "dry_run": True})
+        mock_req.assert_not_called()
+        import json
+        assert json.loads(result)["dry_run"] is True
+
+    def test_list_messages_default_limit(self):
+        with patch.object(dsa, "_discord_request", return_value=[
+            {"id": "1", "author": {"username": "jarvis"}, "content": "hi", "timestamp": "t"}
+        ]) as mock_req:
+            result = dsa._channels_handler({"action": "list_messages", "channel_id": "900"})
+        mock_req.assert_called_once_with("GET", "/channels/900/messages?limit=20", "test-bot-token")
+        import json
+        data = json.loads(result)
+        assert data["messages"][0]["author"] == "jarvis"
+
+    def test_list_messages_custom_limit(self):
+        with patch.object(dsa, "_discord_request", return_value=[]) as mock_req:
+            dsa._channels_handler({"action": "list_messages", "channel_id": "900", "limit": 5})
+        mock_req.assert_called_once_with("GET", "/channels/900/messages?limit=5", "test-bot-token")
+
+    def test_edit_message_empty_content_errors(self):
+        result = dsa._channels_handler({"action": "edit_message", "channel_id": "900", "message_id": "1", "content": ""})
+        assert "non-empty" in result
+
+    def test_edit_message_success(self):
+        with patch.object(dsa, "_discord_request", return_value={"id": "1"}) as mock_req:
+            result = dsa._channels_handler({"action": "edit_message", "channel_id": "900", "message_id": "1", "content": "updated"})
+        import json
+        assert json.loads(result)["success"] is True
+        mock_req.assert_called_once_with("PATCH", "/channels/900/messages/1", "test-bot-token", {"content": "updated"})
+
+    def test_edit_message_dry_run(self):
+        with patch.object(dsa, "_discord_request") as mock_req:
+            dsa._channels_handler({"action": "edit_message", "channel_id": "900", "message_id": "1", "content": "preview", "dry_run": True})
+        mock_req.assert_not_called()
+
+    def test_delete_message(self):
+        with patch.object(dsa, "_discord_request", return_value=None) as mock_req:
+            result = dsa._channels_handler({"action": "delete_message", "channel_id": "900", "message_id": "1"})
+        import json
+        assert json.loads(result)["success"] is True
+        mock_req.assert_called_once_with("DELETE", "/channels/900/messages/1", "test-bot-token")
+
+    def test_send_message_with_file_uploads_via_multipart(self, tmp_path):
+        f = tmp_path / "chart.png"
+        f.write_bytes(b"\x89PNG\r\n\x1a\nfakepngbytes")
+        with patch.object(dsa, "_discord_upload_file", return_value={"id": "999"}) as mock_upload:
+            result = dsa._channels_handler({
+                "action": "send_message", "channel_id": "900", "content": "here's the chart",
+                "file_path": str(f),
+            })
+        import json
+        assert json.loads(result)["success"] is True
+        mock_upload.assert_called_once()
+        assert mock_upload.call_args[0][4] == str(f)
+
+    def test_send_message_file_only_no_content_ok(self, tmp_path):
+        f = tmp_path / "chart.png"
+        f.write_bytes(b"fake")
+        with patch.object(dsa, "_discord_upload_file", return_value={"id": "1000"}) as mock_upload:
+            result = dsa._channels_handler({"action": "send_message", "channel_id": "900", "file_path": str(f)})
+        import json
+        assert json.loads(result)["success"] is True
+        body = mock_upload.call_args[0][3]
+        assert "content" not in body
+
+    def test_send_message_no_content_no_file_errors(self):
+        result = dsa._channels_handler({"action": "send_message", "channel_id": "900"})
+        assert "content" in result and "file_path" in result
+
+    def test_send_message_dry_run_reports_file_path_without_reading(self, tmp_path):
+        with patch.object(dsa, "_discord_upload_file") as mock_upload:
+            result = dsa._channels_handler({
+                "action": "send_message", "channel_id": "900", "content": "preview",
+                "file_path": "/nonexistent/should-not-be-opened.png", "dry_run": True,
+            })
+        mock_upload.assert_not_called()
+        import json
+        data = json.loads(result)
+        assert data["dry_run"] is True
+        assert data["file_path"] == "/nonexistent/should-not-be-opened.png"
+
+
+class TestUploadFile:
+    def test_missing_file_raises(self):
+        with pytest.raises(FileNotFoundError):
+            dsa._discord_upload_file("POST", "/channels/1/messages", "tok", {"content": "x"}, "/no/such/file.png")
+
+    def test_oversized_file_rejected(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(dsa, "_MAX_UPLOAD_BYTES", 10)
+        f = tmp_path / "big.png"
+        f.write_bytes(b"x" * 100)
+        with pytest.raises(ValueError, match="exceeds"):
+            dsa._discord_upload_file("POST", "/channels/1/messages", "tok", {"content": "x"}, str(f))
+
+    def test_uploads_real_bytes_via_urlopen(self, tmp_path, monkeypatch):
+        import json
+        f = tmp_path / "chart.png"
+        f.write_bytes(b"\x89PNGfakebytes")
+
+        captured = {}
+
+        class _FakeResp:
+            status = 200
+            def read(self, *_a, **_kw):
+                return json.dumps({"id": "42"}).encode("utf-8")
+            def __enter__(self):
+                return self
+            def __exit__(self, *a):
+                return False
+
+        def _fake_urlopen(req, timeout=None):
+            captured["headers"] = dict(req.headers)
+            captured["data"] = req.data
+            return _FakeResp()
+
+        monkeypatch.setattr(dsa.urllib.request, "urlopen", _fake_urlopen)
+        result = dsa._discord_upload_file("POST", "/channels/1/messages", "tok", {"content": "hi"}, str(f))
+        assert result["id"] == "42"
+        assert b"chart.png" in captured["data"]
+        assert b"\x89PNGfakebytes" in captured["data"]
+        assert any(k.lower() == "content-type" and "multipart/form-data" in v for k, v in captured["headers"].items())
+
 
 class TestRolesAndMembers:
     def _mock_role(self, **overrides):

@@ -43,6 +43,10 @@ management.
 | `list_channel_permissions(channel_id)` | Read a channel's overwrites |
 | `create_webhook(channel_id, name)` | Create a webhook, returns its URL |
 | `list_webhooks(channel_id)` / `delete_webhook(webhook_id)` | Read / remove webhooks |
+| `send_message(channel_id, content?, file_path?, mention_user_ids?, mention_role_ids?, reply_to_message_id?)` | Post as this bot. `content` and/or a local `file_path` (image/file attachment, e.g. a chart, max 8MB) — at least one required. To tag someone: put `<@user_id>`/`<@&role_id>` in `content` **and** list that id in `mention_user_ids`/`mention_role_ids` — nothing pings otherwise, see Security |
+| `edit_message(channel_id, message_id, content)` | Edit this bot's own prior message |
+| `delete_message(channel_id, message_id)` | Delete a message |
+| `list_messages(channel_id, limit?)` | Read recent channel history (default 20) — useful before replying |
 
 ### `discord_roles_members`
 
@@ -110,6 +114,8 @@ a review.
 | Preview before committing | Every mutating action supports `dry_run: true` — including the four gated ones, since a dry run makes no real API call and is safe to preview before deciding to enable it. |
 | Permission grants | Validated against a fixed name→bit map by default; a raw bitfield override is accepted but logged distinctly (`raw_permissions`/`raw_allow`/`raw_deny`), so a reviewer scanning logs can spot when one was used. |
 | Rate limiting | A 429 is retried once after sleeping for Discord's own `Retry-After` — relevant for bulk reorganizations (many channels/roles touched in one operation). |
+| Mentions | `send_message` is deny-by-default on pings (`allowed_mentions.parse: []`) — a target only gets pinged if its id is explicitly passed in `mention_user_ids`/`mention_role_ids`, so message text alone can never trigger `@everyone`/`@here` or an accidental ping. |
+| File uploads | `multipart/form-data`, capped at 8MB, no third-party dependency. Path must be a real local file — remote URLs aren't fetched. |
 | Role hierarchy | Discord enforces this independently — the bot's own role must sit above any role it edits/assigns/deletes, or the API returns 403 regardless of this plugin's config. 403s are enriched with a hint pointing at the likely missing permission or hierarchy issue. |
 
 ## Testing
