@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.1.0 — 2026-07-31
+
+Full server-management coverage.
+
+- `discord_channels`: voice channel fields (`bitrate`, `user_limit`),
+  text channel `slowmode_seconds` (rate_limit_per_user), thread
+  `default_auto_archive_duration`, `reorder_channels` (bulk
+  reposition), `create_webhook`/`list_webhooks`/`delete_webhook`.
+- `discord_roles_members`: `reorder_roles` (bulk reposition),
+  `create_invite`/`list_invites`/`revoke_invite`, `list_audit_log`
+  (read-only).
+- 69 unit tests (up from 55), still fully mocked.
+
 ## 1.0.0 — 2026-07-31
 
 Initial release.

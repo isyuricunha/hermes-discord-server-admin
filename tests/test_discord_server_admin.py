@@ -242,6 +242,56 @@ class TestChannels:
         result = dsa._channels_handler({"action": "create_channel", "name": "x", "type": "text"})
         assert "Missing required argument" in result
 
+    def test_create_channel_with_voice_and_slowmode_fields(self):
+        with patch.object(dsa, "_discord_request", return_value=self._mock_channel(type=2)) as mock_req:
+            dsa._channels_handler({
+                "action": "create_channel", "guild_id": "111", "name": "voice-chat", "type": "voice",
+                "bitrate": 64000, "user_limit": 5, "slowmode_seconds": 10,
+            })
+        body = mock_req.call_args.args[3]
+        assert body["bitrate"] == 64000
+        assert body["user_limit"] == 5
+        assert body["rate_limit_per_user"] == 10
+
+    def test_update_channel_slowmode_only(self):
+        with patch.object(dsa, "_discord_request", return_value=self._mock_channel()) as mock_req:
+            dsa._channels_handler({"action": "update_channel", "channel_id": "900", "slowmode_seconds": 30})
+        assert mock_req.call_args.args[3] == {"rate_limit_per_user": 30}
+
+    def test_reorder_channels_needs_positions(self):
+        result = dsa._channels_handler({"action": "reorder_channels", "guild_id": "111"})
+        assert "needs 'positions'" in result
+
+    def test_reorder_channels(self):
+        positions = [{"id": "1", "position": 0}, {"id": "2", "position": 1}]
+        with patch.object(dsa, "_discord_request", return_value=None) as mock_req:
+            result = dsa._channels_handler({"action": "reorder_channels", "guild_id": "111", "positions": positions})
+        import json
+        assert json.loads(result)["success"] is True
+        mock_req.assert_called_once_with("PATCH", "/guilds/111/channels", "test-bot-token", positions)
+
+    def test_create_webhook(self):
+        with patch.object(dsa, "_discord_request", return_value={"id": "700", "name": "notifier", "token": "abc"}) as mock_req:
+            result = dsa._channels_handler({"action": "create_webhook", "channel_id": "900", "name": "notifier"})
+        import json
+        data = json.loads(result)
+        assert data["success"] is True
+        assert data["webhook"]["url"] == "https://discord.com/api/webhooks/700/abc"
+        mock_req.assert_called_once_with("POST", "/channels/900/webhooks", "test-bot-token", {"name": "notifier"})
+
+    def test_list_webhooks(self):
+        with patch.object(dsa, "_discord_request", return_value=[{"id": "700", "name": "notifier"}]):
+            result = dsa._channels_handler({"action": "list_webhooks", "channel_id": "900"})
+        import json
+        assert json.loads(result)["webhooks"] == [{"id": "700", "name": "notifier"}]
+
+    def test_delete_webhook(self):
+        with patch.object(dsa, "_discord_request", return_value=None) as mock_req:
+            result = dsa._channels_handler({"action": "delete_webhook", "webhook_id": "700"})
+        import json
+        assert json.loads(result)["success"] is True
+        mock_req.assert_called_once_with("DELETE", "/webhooks/700", "test-bot-token")
+
 
 class TestRolesAndMembers:
     def _mock_role(self, **overrides):
@@ -348,6 +398,54 @@ class TestRolesAndMembers:
         import json
         assert json.loads(result)["success"] is True
         mock_req.assert_called_once_with("PUT", "/guilds/111/bans/7", "test-bot-token", {"delete_message_seconds": 3600})
+
+    def test_reorder_roles_needs_positions(self):
+        result = dsa._roles_members_handler({"action": "reorder_roles", "guild_id": "111"})
+        assert "needs 'positions'" in result
+
+    def test_reorder_roles(self):
+        positions = [{"id": "50", "position": 2}]
+        with patch.object(dsa, "_discord_request", return_value=None) as mock_req:
+            result = dsa._roles_members_handler({"action": "reorder_roles", "guild_id": "111", "positions": positions})
+        import json
+        assert json.loads(result)["success"] is True
+        mock_req.assert_called_once_with("PATCH", "/guilds/111/roles", "test-bot-token", positions)
+
+    def test_create_invite(self):
+        with patch.object(dsa, "_discord_request", return_value={"code": "abc123"}) as mock_req:
+            result = dsa._roles_members_handler({
+                "action": "create_invite", "channel_id": "900", "max_age": 3600, "max_uses": 5, "temporary": True,
+            })
+        import json
+        data = json.loads(result)
+        assert data["invite"]["url"] == "https://discord.gg/abc123"
+        mock_req.assert_called_once_with("POST", "/channels/900/invites", "test-bot-token", {"max_age": 3600, "max_uses": 5, "temporary": True})
+
+    def test_list_invites(self):
+        invites = [{"code": "abc", "channel": {"id": "900"}, "uses": 1, "max_uses": 0}]
+        with patch.object(dsa, "_discord_request", return_value=invites):
+            result = dsa._roles_members_handler({"action": "list_invites", "guild_id": "111"})
+        import json
+        assert json.loads(result)["invites"][0]["code"] == "abc"
+
+    def test_revoke_invite(self):
+        with patch.object(dsa, "_discord_request", return_value=None) as mock_req:
+            result = dsa._roles_members_handler({"action": "revoke_invite", "invite_code": "abc123"})
+        import json
+        assert json.loads(result)["success"] is True
+        mock_req.assert_called_once_with("DELETE", "/invites/abc123", "test-bot-token")
+
+    def test_list_audit_log(self):
+        with patch.object(dsa, "_discord_request", return_value={"audit_log_entries": [{"id": "1"}]}) as mock_req:
+            result = dsa._roles_members_handler({"action": "list_audit_log", "guild_id": "111", "limit": 5})
+        import json
+        assert json.loads(result)["audit_log"] == [{"id": "1"}]
+        mock_req.assert_called_once_with("GET", "/guilds/111/audit-logs?limit=5", "test-bot-token")
+
+    def test_list_audit_log_no_limit(self):
+        with patch.object(dsa, "_discord_request", return_value={"audit_log_entries": []}) as mock_req:
+            dsa._roles_members_handler({"action": "list_audit_log", "guild_id": "111"})
+        mock_req.assert_called_once_with("GET", "/guilds/111/audit-logs", "test-bot-token")
 
     def test_unknown_action(self):
         result = dsa._roles_members_handler({"action": "bogus"})

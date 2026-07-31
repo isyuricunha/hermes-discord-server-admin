@@ -1,10 +1,17 @@
 # hermes-discord-server-admin-plugin
 
+[![test](https://github.com/Ryvexam/hermes-discord-server-admin-plugin/actions/workflows/test.yml/badge.svg)](https://github.com/Ryvexam/hermes-discord-server-admin-plugin/actions/workflows/test.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](pyproject.toml)
+[![Hermes Agent plugin](https://img.shields.io/badge/Hermes%20Agent-plugin-6f42c1)](https://github.com/NousResearch/hermes-agent)
+[![No core patches](https://img.shields.io/badge/core%20files-not%20patched-brightgreen)](SECURITY.md)
+
 Hermes-native Discord server administration: channels, categories,
-per-channel permission overwrites (RBAC), roles (name, color,
-permissions, hoist, mentionable), and member management. Implemented
-entirely through Hermes's public `register_tool` plugin API
-(`hermes_cli/plugins.py`). No Hermes core files are patched.
+ordering, webhooks, per-channel permission overwrites (RBAC), roles
+(name, color, permissions, hoist, mentionable, ordering), invites, the
+audit log, and member management. Implemented entirely through
+Hermes's public `register_tool` plugin API (`hermes_cli/plugins.py`).
+No Hermes core files are patched.
 
 Fills the gap tracked at
 [NousResearch/hermes-agent#22352](https://github.com/NousResearch/hermes-agent/issues/22352)
@@ -14,7 +21,8 @@ plugin instead — survives `hermes update`, where a core patch wouldn't.
 Complements, doesn't replace, Hermes's built-in `discord` /
 `discord_admin` tools (read, messages, threads, basic role
 assignment) — this plugin covers channel/category CRUD, permission
-overwrites, and full role/member management.
+overwrites, webhooks, invites, audit log, and full role/member
+management.
 
 ## Two tools
 
@@ -25,13 +33,16 @@ overwrites, and full role/member management.
 | `list_channels(guild_id)` | List all channels |
 | `list_categories(guild_id)` | List categories only |
 | `create_category(guild_id, name)` | Create a category |
-| `create_channel(guild_id, name, type, category_id?, topic?, position?, nsfw?)` | Create a channel (`text`, `voice`, `category`, `announcement`, `forum`, `stage`, `media`) |
-| `update_channel(channel_id, name?, topic?, category_id?, position?, nsfw?)` | Rename, move, retopic, reposition |
+| `create_channel(guild_id, name, type, category_id?, topic?, position?, nsfw?, slowmode_seconds?, bitrate?, user_limit?)` | Create a channel (`text`, `voice`, `category`, `announcement`, `forum`, `stage`, `media`) |
+| `update_channel(channel_id, name?, topic?, category_id?, position?, nsfw?, slowmode_seconds?, bitrate?, user_limit?)` | Rename, move, retopic, reposition, set voice/text-specific fields |
 | `archive_channel(channel_id, archive_category_id?, prefix?)` | **Non-destructive**: renames (default prefix `archive-`) and optionally moves to an archive category — never deletes |
 | `delete_channel(channel_id)` | Real deletion — **requires config opt-in**, see Security |
+| `reorder_channels(guild_id, positions)` | Bulk reposition — `positions: [{id, position}, ...]` |
 | `set_channel_permission(channel_id, target_id, target_type, allow?, deny?)` | Create/update a permission overwrite for a role or member |
 | `remove_channel_permission(channel_id, target_id)` | Remove a permission overwrite |
 | `list_channel_permissions(channel_id)` | Read a channel's overwrites |
+| `create_webhook(channel_id, name)` | Create a webhook, returns its URL |
+| `list_webhooks(channel_id)` / `delete_webhook(webhook_id)` | Read / remove webhooks |
 
 ### `discord_roles_members`
 
@@ -41,7 +52,11 @@ overwrites, and full role/member management.
 | `create_role(guild_id, name, color?, permissions?, hoist?, mentionable?)` | Create a role |
 | `update_role(guild_id, role_id, name?, color?, permissions?, hoist?, mentionable?)` | Edit a role, incl. recoloring |
 | `delete_role(guild_id, role_id)` | **Requires config opt-in** |
+| `reorder_roles(guild_id, positions)` | Bulk reposition — `positions: [{id, position}, ...]` |
 | `assign_role(guild_id, user_id, role_id)` / `remove_role(...)` | Grant/revoke a role |
+| `create_invite(channel_id, max_age?, max_uses?, temporary?)` | Create an invite link |
+| `list_invites(guild_id)` / `revoke_invite(invite_code)` | Read / revoke invites |
+| `list_audit_log(guild_id, limit?)` | Read-only: recent server changes |
 | `member_info(guild_id, user_id)` | Read a member's roles/nickname/timeout state |
 | `update_member(guild_id, user_id, nickname?, timeout_minutes?)` | Rename or timeout a member (`timeout_minutes: 0` clears an existing timeout) |
 | `kick_member(guild_id, user_id)` | **Requires config opt-in** |

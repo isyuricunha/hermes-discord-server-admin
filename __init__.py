@@ -4,11 +4,11 @@ Two tools, registered through Hermes's public plugin API
 (``PluginContext.register_tool`` — see ``hermes_cli/plugins.py``). No
 Hermes core files are patched.
 
-- ``discord_channels`` — channels, categories, and per-channel
-  permission overwrites (RBAC at the channel level).
+- ``discord_channels`` — channels, categories, per-channel permission
+  overwrites (RBAC), channel/category ordering, and webhooks.
 - ``discord_roles_members`` — roles (name, color, permissions, hoist,
-  mentionable), role assignment, and member management (nickname,
-  timeout, kick, ban).
+  mentionable, ordering), role assignment, invites, the audit log, and
+  member management (nickname, timeout, kick, ban).
 
 This complements (does not replace) Hermes's built-in ``discord`` /
 ``discord_admin`` tools, which cover read/message/thread/basic-role
@@ -316,7 +316,12 @@ def _channels_handler(args: Dict[str, Any], **_kw: Any) -> str:
             if ch_type is None:
                 return tool_error(f"Unknown channel type {args.get('type')!r}. Valid: {list(_CHANNEL_TYPES)}")
             body: Dict[str, Any] = {"name": args["name"], "type": ch_type}
-            for key, src in (("parent_id", "category_id"), ("topic", "topic"), ("position", "position"), ("nsfw", "nsfw")):
+            for key, src in (
+                ("parent_id", "category_id"), ("topic", "topic"), ("position", "position"),
+                ("nsfw", "nsfw"), ("rate_limit_per_user", "slowmode_seconds"),
+                ("bitrate", "bitrate"), ("user_limit", "user_limit"),
+                ("default_auto_archive_duration", "default_auto_archive_duration"),
+            ):
                 if args.get(src) is not None:
                     body[key] = args[src]
             if args.get("dry_run"):
@@ -326,17 +331,54 @@ def _channels_handler(args: Dict[str, Any], **_kw: Any) -> str:
 
         if action == "update_channel":
             body = {}
-            for key, src in (("name", "name"), ("topic", "topic"), ("parent_id", "category_id"), ("position", "position"), ("nsfw", "nsfw")):
+            for key, src in (
+                ("name", "name"), ("topic", "topic"), ("parent_id", "category_id"),
+                ("position", "position"), ("nsfw", "nsfw"),
+                ("rate_limit_per_user", "slowmode_seconds"), ("bitrate", "bitrate"),
+                ("user_limit", "user_limit"),
+                ("default_auto_archive_duration", "default_auto_archive_duration"),
+            ):
                 if src in args and args[src] is not None:
                     body[key] = args[src]
                 elif src == "category_id" and "category_id" in args and args["category_id"] is None:
                     body["parent_id"] = None  # explicit un-categorize
             if not body:
-                return tool_error("update_channel needs at least one of: name, topic, category_id, position, nsfw")
+                return tool_error(
+                    "update_channel needs at least one of: name, topic, category_id, "
+                    "position, nsfw, slowmode_seconds, bitrate, user_limit, "
+                    "default_auto_archive_duration"
+                )
             if args.get("dry_run"):
                 return tool_result(dry_run=True, method="PATCH", path=f"/channels/{args['channel_id']}", body=body)
             ch = _discord_request("PATCH", f"/channels/{args['channel_id']}", token, body)
             return tool_result(success=True, channel=_channel_summary(ch))
+
+        if action == "reorder_channels":
+            positions = args.get("positions")
+            if not isinstance(positions, list) or not positions:
+                return tool_error("reorder_channels needs 'positions': [{id, position}, ...]")
+            body = positions
+            if args.get("dry_run"):
+                return tool_result(dry_run=True, method="PATCH", path=f"/guilds/{args['guild_id']}/channels", body=body)
+            _discord_request("PATCH", f"/guilds/{args['guild_id']}/channels", token, body)
+            return tool_result(success=True, message=f"Reordered {len(positions)} channel(s).")
+
+        if action == "create_webhook":
+            body = {"name": args["name"]}
+            if args.get("dry_run"):
+                return tool_result(dry_run=True, method="POST", path=f"/channels/{args['channel_id']}/webhooks", body=body)
+            wh = _discord_request("POST", f"/channels/{args['channel_id']}/webhooks", token, body)
+            return tool_result(success=True, webhook={"id": wh.get("id"), "name": wh.get("name"), "url": f"https://discord.com/api/webhooks/{wh.get('id')}/{wh.get('token')}" if wh.get("token") else None})
+
+        if action == "list_webhooks":
+            hooks = _discord_request("GET", f"/channels/{args['channel_id']}/webhooks", token)
+            return tool_result(success=True, webhooks=[{"id": h.get("id"), "name": h.get("name")} for h in hooks])
+
+        if action == "delete_webhook":
+            if args.get("dry_run"):
+                return tool_result(dry_run=True, method="DELETE", path=f"/webhooks/{args['webhook_id']}")
+            _discord_request("DELETE", f"/webhooks/{args['webhook_id']}", token)
+            return tool_result(success=True, message=f"Webhook {args['webhook_id']} deleted.")
 
         if action == "archive_channel":
             prefix = args.get("prefix", "archive-")
@@ -406,6 +448,48 @@ def _roles_members_handler(args: Dict[str, Any], **_kw: Any) -> str:
         if action == "list_roles":
             roles = _discord_request("GET", f"/guilds/{args['guild_id']}/roles", token)
             return tool_result(success=True, roles=[_role_summary(r) for r in roles])
+
+        if action == "reorder_roles":
+            positions = args.get("positions")
+            if not isinstance(positions, list) or not positions:
+                return tool_error("reorder_roles needs 'positions': [{id, position}, ...]")
+            if args.get("dry_run"):
+                return tool_result(dry_run=True, method="PATCH", path=f"/guilds/{args['guild_id']}/roles", body=positions)
+            _discord_request("PATCH", f"/guilds/{args['guild_id']}/roles", token, positions)
+            return tool_result(success=True, message=f"Reordered {len(positions)} role(s).")
+
+        if action == "create_invite":
+            body = {}
+            for key in ("max_age", "max_uses"):
+                if args.get(key) is not None:
+                    body[key] = args[key]
+            if args.get("temporary") is not None:
+                body["temporary"] = bool(args["temporary"])
+            if args.get("dry_run"):
+                return tool_result(dry_run=True, method="POST", path=f"/channels/{args['channel_id']}/invites", body=body)
+            inv = _discord_request("POST", f"/channels/{args['channel_id']}/invites", token, body)
+            return tool_result(success=True, invite={"code": inv.get("code"), "url": f"https://discord.gg/{inv.get('code')}"})
+
+        if action == "list_invites":
+            invites = _discord_request("GET", f"/guilds/{args['guild_id']}/invites", token)
+            return tool_result(success=True, invites=[
+                {"code": i.get("code"), "channel_id": (i.get("channel") or {}).get("id"), "uses": i.get("uses"), "max_uses": i.get("max_uses")}
+                for i in invites
+            ])
+
+        if action == "revoke_invite":
+            if args.get("dry_run"):
+                return tool_result(dry_run=True, method="DELETE", path=f"/invites/{args['invite_code']}")
+            _discord_request("DELETE", f"/invites/{args['invite_code']}", token)
+            return tool_result(success=True, message=f"Invite {args['invite_code']} revoked.")
+
+        if action == "list_audit_log":
+            params = ""
+            limit = args.get("limit")
+            if limit:
+                params = f"?limit={min(int(limit), 100)}"
+            entries = _discord_request("GET", f"/guilds/{args['guild_id']}/audit-logs{params}", token)
+            return tool_result(success=True, audit_log=entries.get("audit_log_entries", []) if isinstance(entries, dict) else entries)
 
         if action == "member_info":
             member = _discord_request("GET", f"/guilds/{args['guild_id']}/members/{args['user_id']}", token)
@@ -541,13 +625,17 @@ def _roles_members_handler(args: Dict[str, Any], **_kw: Any) -> str:
 _CHANNELS_SCHEMA = {
     "name": "discord_channels",
     "description": (
-        "Manage Discord channels, categories, and per-channel permission overwrites (RBAC). "
-        "Actions: list_channels(guild_id), list_categories(guild_id), "
+        "Manage Discord channels, categories, permission overwrites (RBAC), webhooks, and "
+        "channel ordering. Actions: list_channels(guild_id), list_categories(guild_id), "
         "create_category(guild_id, name), create_channel(guild_id, name, type), "
-        "update_channel(channel_id, ...), archive_channel(channel_id) [non-destructive: "
-        "renames + optionally moves, does not delete], delete_channel(channel_id) [requires "
-        "config opt-in], set_channel_permission(channel_id, target_id, target_type, allow, deny), "
-        "remove_channel_permission(channel_id, target_id), list_channel_permissions(channel_id). "
+        "update_channel(channel_id, ...) [name/topic/category_id/position/nsfw/"
+        "slowmode_seconds/bitrate/user_limit/default_auto_archive_duration], "
+        "archive_channel(channel_id) [non-destructive: renames + optionally moves, does not "
+        "delete], delete_channel(channel_id) [requires config opt-in], "
+        "reorder_channels(guild_id, positions:[{id,position}]), "
+        "set_channel_permission(channel_id, target_id, target_type, allow, deny), "
+        "remove_channel_permission(channel_id, target_id), list_channel_permissions(channel_id), "
+        "create_webhook(channel_id, name), list_webhooks(channel_id), delete_webhook(webhook_id). "
         "Every mutating action accepts dry_run:true to preview without executing."
     ),
     "parameters": {
@@ -558,8 +646,9 @@ _CHANNELS_SCHEMA = {
                 "enum": [
                     "list_channels", "list_categories", "list_channel_permissions",
                     "create_category", "create_channel", "update_channel",
-                    "archive_channel", "delete_channel",
+                    "archive_channel", "delete_channel", "reorder_channels",
                     "set_channel_permission", "remove_channel_permission",
+                    "create_webhook", "list_webhooks", "delete_webhook",
                 ],
             },
             "guild_id": {"type": "string"},
@@ -570,14 +659,27 @@ _CHANNELS_SCHEMA = {
             "topic": {"type": "string"},
             "position": {"type": "integer"},
             "nsfw": {"type": "boolean"},
+            "slowmode_seconds": {"type": "integer", "description": "rate_limit_per_user, 0-21600"},
+            "bitrate": {"type": "integer", "description": "Voice channel bitrate in bps"},
+            "user_limit": {"type": "integer", "description": "Voice channel max occupants, 0 = unlimited"},
+            "default_auto_archive_duration": {"type": "integer", "enum": [60, 1440, 4320, 10080]},
             "archive_category_id": {"type": "string"},
             "prefix": {"type": "string"},
+            "positions": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {"id": {"type": "string"}, "position": {"type": "integer"}},
+                    "required": ["id", "position"],
+                },
+            },
             "target_id": {"type": "string"},
             "target_type": {"type": "string", "enum": ["role", "member"]},
             "allow": {"type": "array", "items": {"type": "string"}},
             "deny": {"type": "array", "items": {"type": "string"}},
             "raw_allow": {"type": "integer"},
             "raw_deny": {"type": "integer"},
+            "webhook_id": {"type": "string"},
             "dry_run": {"type": "boolean"},
         },
         "required": ["action"],
@@ -587,11 +689,14 @@ _CHANNELS_SCHEMA = {
 _ROLES_MEMBERS_SCHEMA = {
     "name": "discord_roles_members",
     "description": (
-        "Manage Discord roles (name, color, permissions, hoist, mentionable) and members "
-        "(nickname, timeout, role assignment, kick, ban). Actions: list_roles(guild_id), "
-        "create_role(guild_id, name, color, permissions), update_role(guild_id, role_id, ...), "
-        "delete_role(guild_id, role_id) [requires config opt-in], "
+        "Manage Discord roles (name, color, permissions, hoist, mentionable, ordering), "
+        "invites, the audit log, and members (nickname, timeout, role assignment, kick, ban). "
+        "Actions: list_roles(guild_id), create_role(guild_id, name, color, permissions), "
+        "update_role(guild_id, role_id, ...), delete_role(guild_id, role_id) [requires config "
+        "opt-in], reorder_roles(guild_id, positions:[{id,position}]), "
         "assign_role(guild_id, user_id, role_id), remove_role(guild_id, user_id, role_id), "
+        "create_invite(channel_id, max_age, max_uses, temporary), list_invites(guild_id), "
+        "revoke_invite(invite_code), list_audit_log(guild_id, limit), "
         "member_info(guild_id, user_id), update_member(guild_id, user_id, nickname, "
         "timeout_minutes), kick_member(guild_id, user_id) [requires config opt-in], "
         "ban_member(guild_id, user_id) [requires config opt-in]. "
@@ -603,13 +708,15 @@ _ROLES_MEMBERS_SCHEMA = {
             "action": {
                 "type": "string",
                 "enum": [
-                    "list_roles", "member_info",
+                    "list_roles", "reorder_roles", "member_info",
                     "create_role", "update_role", "delete_role",
                     "assign_role", "remove_role",
+                    "create_invite", "list_invites", "revoke_invite", "list_audit_log",
                     "update_member", "kick_member", "ban_member",
                 ],
             },
             "guild_id": {"type": "string"},
+            "channel_id": {"type": "string"},
             "role_id": {"type": "string"},
             "user_id": {"type": "string"},
             "name": {"type": "string"},
@@ -618,6 +725,19 @@ _ROLES_MEMBERS_SCHEMA = {
             "raw_permissions": {"type": "integer"},
             "hoist": {"type": "boolean"},
             "mentionable": {"type": "boolean"},
+            "positions": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {"id": {"type": "string"}, "position": {"type": "integer"}},
+                    "required": ["id", "position"],
+                },
+            },
+            "max_age": {"type": "integer", "description": "Invite lifetime in seconds, 0 = never expires"},
+            "max_uses": {"type": "integer", "description": "0 = unlimited"},
+            "temporary": {"type": "boolean"},
+            "invite_code": {"type": "string"},
+            "limit": {"type": "integer", "description": "Audit log entries to return, max 100"},
             "nickname": {"type": "string"},
             "timeout_minutes": {"type": "number", "description": "0 clears an existing timeout"},
             "reason": {"type": "string"},
