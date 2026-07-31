@@ -1,0 +1,21 @@
+[project]
+name = "hermes-discord-server-admin-plugin"
+version = "1.0.0"
+description = "Hermes-native Discord server administration — channels, categories, RBAC permission overwrites, roles (incl. color), and member management via the public register_tool plugin API."
+readme = "README.md"
+license = { file = "LICENSE" }
+authors = [{ name = "Ryvexam" }]
+requires-python = ">=3.10"
+dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/Ryvexam/hermes-discord-server-admin-plugin"
+Issues = "https://github.com/Ryvexam/hermes-discord-server-admin-plugin/issues"
+Tracking = "https://github.com/NousResearch/hermes-agent/issues/22352"
+
+[project.optional-dependencies]
+test = ["pytest>=7.0"]
+
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"

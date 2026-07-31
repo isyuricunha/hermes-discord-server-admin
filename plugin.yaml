@@ -1,0 +1,8 @@
+name: discord-server-admin
+version: 1.0.0
+description: "Hermes-native Discord server administration — channels, categories, roles (incl. color/permissions), channel-level permission overwrites (RBAC), and member management. Registered as two tools (discord_channels, discord_roles_members) via the public register_tool plugin API. No Hermes core files patched."
+author: Ryvexam
+license: MIT
+kind: backend
+requires_env:
+  - DISCORD_BOT_TOKEN
