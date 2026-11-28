@@ -52,7 +52,8 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from typing import Any, Dict, List, Optional
+from http.client import HTTPException
+from typing import Any, Dict, List, Optional, TypeGuard
 
 logger = logging.getLogger(__name__)
 
@@ -68,6 +69,8 @@ _CHANNEL_TYPES = {
     "forum": 15, "stage": 13, "media": 16,
 }
 _CHANNEL_TYPE_NAMES = {v: k for k, v in _CHANNEL_TYPES.items()}
+_THREAD_TYPE_NAMES = {10: "announcement_thread", 11: "public_thread", 12: "private_thread"}
+_REQUIRE_THREAD_TAG = 1 << 4
 
 # Common Discord permission bit flags, by lowercase snake_case name.
 # Not exhaustive (Discord has ~40) — covers what a server-organization
@@ -352,6 +355,177 @@ def _role_summary(role: Dict[str, Any]) -> Dict[str, Any]:
 # ---------------------------------------------------------------------------
 
 
+def _is_snowflake(value: Any) -> TypeGuard[str]:
+    return (
+        isinstance(value, str)
+        and 1 <= len(value) <= 20
+        and value.isascii()
+        and value.isdecimal()
+        and value[0] != "0"
+        and int(value) < 1 << 64
+    )
+
+
+def _read_guild_channel(channel_id: str, token: str) -> dict[str, Any]:
+    channel = _discord_request("GET", f"/channels/{channel_id}", token)
+    if (
+        not isinstance(channel, dict)
+        or channel.get("id") != channel_id
+        or not _is_snowflake(channel.get("guild_id"))
+        or type(channel.get("type")) is not int
+    ):
+        raise ValueError("Unverified Discord guild channel response.")
+    return channel
+
+
+def _requires_thread_tag(channel: dict[str, Any]) -> bool:
+    flags = channel.get("flags", 0)
+    return isinstance(flags, int) and bool(flags & _REQUIRE_THREAD_TAG)
+
+
+def _available_thread_tags(channel: dict[str, Any]) -> list[dict[str, Any]]:
+    tags = channel.get("available_tags")
+    if not isinstance(tags, list):
+        return []
+    return [tag for tag in tags if isinstance(tag, dict) and _is_snowflake(tag.get("id"))]
+
+
+def _get_channel(args: dict[str, Any], token: str) -> str:
+    channel_id = args.get("channel_id")
+    if not _is_snowflake(channel_id):
+        return tool_error("get_channel requires a Discord snowflake string for channel_id.")
+    channel = _read_guild_channel(channel_id, token)
+    summary = _channel_summary(channel)
+    summary["type"] = _THREAD_TYPE_NAMES.get(channel["type"], summary["type"])
+    summary["guild_id"] = channel["guild_id"]
+    if summary["type"] in ("forum", "media"):
+        summary["available_tags"] = _available_thread_tags(channel)
+        summary["requires_tag"] = _requires_thread_tag(channel)
+    return tool_result(success=True, channel=summary)
+
+
+def _unconfirmed_thread_write(
+    receipt: dict[str, str], exc: Exception | None = None, permission: str = "",
+) -> str:
+    if receipt:
+        message = "Thread created, but its first message was not confirmed. Check the thread before retrying the message."
+    else:
+        message = "Discord did not confirm the new thread. Check the parent channel before retrying."
+    extra = {}
+    if isinstance(exc, DiscordAPIError):
+        extra["http_status"] = exc.status
+        if exc.status == 403 and permission:
+            message += f" Check the bot's {permission} permission in the target channel."
+    return tool_error(message, retry_safe=False, **receipt, **extra)
+
+
+def _create_thread(args: dict[str, Any], token: str) -> str:
+    channel_id = args.get("channel_id")
+    if not _is_snowflake(channel_id):
+        return tool_error("create_thread requires a Discord snowflake string for channel_id.")
+    parent_type = args.get("type")
+    if parent_type not in ("text", "announcement", "forum", "media"):
+        return tool_error("create_thread requires the parent type: text, announcement, forum, or media. Use get_channel to check it.")
+    forum_post = parent_type in ("forum", "media")
+    name = args.get("name")
+    if not isinstance(name, str) or not name.strip() or len(name) > 100:
+        return tool_error("create_thread requires a non-empty name of up to 100 characters.")
+    content = args.get("content")
+    if content is not None and (not isinstance(content, str) or not content.strip() or len(content) > 2000):
+        return tool_error("create_thread content must be non-empty and at most 2000 characters.")
+    if forum_post and content is None:
+        return tool_error("Forum and media posts require first-message content.")
+    if args.get("file_path") is not None:
+        return tool_error("create_thread accepts text only. Use send_message to attach files to an existing thread.")
+    message_id = args.get("message_id")
+    if message_id is not None and (forum_post or not _is_snowflake(message_id)):
+        return tool_error("message_id must be a Discord snowflake string and is only for text or announcement channels.")
+    if parent_type == "announcement" and message_id is None:
+        return tool_error("An announcement thread requires the ID of an existing message in the parent channel.")
+
+    applied_tags = args.get("applied_tags")
+    if applied_tags is not None and (
+        not forum_post
+        or not isinstance(applied_tags, list)
+        or len(applied_tags) > 5
+        or not all(_is_snowflake(tag_id) for tag_id in applied_tags)
+        or len(set(applied_tags)) != len(applied_tags)
+    ):
+        return tool_error("applied_tags accepts up to five distinct Discord snowflake strings for forum and media posts.")
+
+    path = f"/channels/{channel_id}/threads"
+    body: dict[str, Any] = {"name": name}
+    if applied_tags:
+        body["applied_tags"] = applied_tags
+    first_message = {"content": content, "allowed_mentions": {"parse": []}} if content is not None else None
+    if forum_post:
+        body["message"] = first_message
+    elif message_id is not None:
+        path = f"/channels/{channel_id}/messages/{message_id}/threads"
+    else:
+        body["type"] = 11  # Discord otherwise defaults to a private thread.
+
+    dry_run = args.get("dry_run", False)
+    if dry_run is True:
+        follow_up = {}
+        if not forum_post and first_message is not None:
+            follow_up["follow_up"] = {
+                "method": "POST", "path": "/channels/{thread_id}/messages", "body": first_message,
+            }
+        return tool_result(dry_run=True, method="POST", path=path, body=body, **follow_up)
+    if dry_run is not False:
+        return tool_error("dry_run must be a boolean.")
+
+    parent = _read_guild_channel(channel_id, token)
+    if parent["type"] != _CHANNEL_TYPES[parent_type]:
+        actual = _CHANNEL_TYPE_NAMES.get(parent["type"], "unsupported")
+        return tool_error(f"The parent channel is {actual}, not {parent_type}.")
+    if forum_post:
+        if _requires_thread_tag(parent) and not applied_tags:
+            return tool_error("The parent channel requires at least one tag. Use get_channel to read the available tags.")
+        if applied_tags and not set(applied_tags).issubset(tag["id"] for tag in _available_thread_tags(parent)):
+            return tool_error("An applied tag is not available in the parent channel. Check the tags with get_channel.")
+
+    receipt: dict[str, str] = {}
+    try:
+        thread = _discord_request("POST", path, token, body)
+        expected_type = 10 if parent_type == "announcement" else 11
+        thread_id = thread.get("id") if isinstance(thread, dict) else None
+        if (
+            not isinstance(thread, dict)
+            or not _is_snowflake(thread_id)
+            or thread_id == channel_id
+            or (message_id is not None and thread_id != message_id)
+            or thread.get("parent_id") != channel_id
+            or thread.get("guild_id") != parent["guild_id"]
+            or thread.get("type") != expected_type
+        ):
+            return _unconfirmed_thread_write(receipt)
+        receipt = {
+            "channel_id": channel_id, "thread_id": thread_id,
+            "thread_url": f"https://discord.com/channels/{parent['guild_id']}/{thread_id}",
+        }
+        if first_message is None:
+            return tool_result(success=True, **receipt)
+        message = (
+            thread.get("message") if forum_post
+            else _discord_request("POST", f"/channels/{thread_id}/messages", token, first_message)
+        )
+        if (
+            not isinstance(message, dict)
+            or not _is_snowflake(message.get("id"))
+            or (forum_post and message["id"] != thread_id)
+            or message.get("channel_id") != thread_id
+        ):
+            return _unconfirmed_thread_write(receipt)
+        return tool_result(success=True, message_id=message["id"], **receipt)
+    except (DiscordAPIError, OSError, HTTPException, ValueError) as exc:
+        permission = "SEND_MESSAGES" if forum_post else (
+            "SEND_MESSAGES_IN_THREADS" if receipt else "CREATE_PUBLIC_THREADS"
+        )
+        return _unconfirmed_thread_write(receipt, exc, permission)
+
+
 def _channels_handler(args: Dict[str, Any], **_kw: Any) -> str:
     action = str(args.get("action") or "").strip()
     token = _get_bot_token()
@@ -359,6 +533,12 @@ def _channels_handler(args: Dict[str, Any], **_kw: Any) -> str:
         return tool_error("DISCORD_BOT_TOKEN not set.")
 
     try:
+        if action == "get_channel":
+            return _get_channel(args, token)
+
+        if action == "create_thread":
+            return _create_thread(args, token)
+
         if action == "list_channels":
             channels = _discord_request("GET", f"/guilds/{args['guild_id']}/channels", token)
             return tool_result(success=True, channels=[_channel_summary(c) for c in channels])
@@ -562,10 +742,15 @@ def _channels_handler(args: Dict[str, Any], **_kw: Any) -> str:
     except KeyError as exc:
         return tool_error(f"Missing required argument: {exc}")
     except DiscordAPIError as exc:
+        if action in ("get_channel", "create_thread"):
+            return tool_error("Could not read the Discord guild channel. Check the ID and VIEW_CHANNEL permission.",
+                              http_status=exc.status)
         if exc.status == 403:
             return tool_error(_enrich_403(action, exc.body))
         return tool_error(f"Discord API error ({exc.status}): {exc.body[:500]}")
     except Exception as exc:
+        if action in ("get_channel", "create_thread") and isinstance(exc, (OSError, HTTPException, ValueError)):
+            return tool_error("Could not verify the Discord guild channel.")
         return tool_error(f"discord_channels failed: {type(exc).__name__}: {exc}")
 
 
@@ -747,6 +932,16 @@ def _roles_members_handler(args: Dict[str, Any], **_kw: Any) -> str:
     except KeyError as exc:
         return tool_error(f"Missing required argument: {exc}")
     except DiscordAPIError as exc:
+        if exc.status == 404 and action == "member_info":
+            try:
+                payload = json.loads(exc.body)
+            except (ValueError, TypeError):
+                payload = {}
+            if isinstance(payload, dict) and payload.get("code") == 10007:
+                return tool_error(
+                    "Unknown Member: this user is not a member of the specified guild, or the user/guild ID is incorrect. Verify the guild and actual user ID from trusted context; do not retry the unchanged lookup.",
+                    discord_code=10007, http_status=404, retryable=False,
+                )
         if exc.status == 403:
             return tool_error(_enrich_403(action, exc.body))
         return tool_error(f"Discord API error ({exc.status}): {exc.body[:500]}")
@@ -763,6 +958,7 @@ _CHANNELS_SCHEMA = {
     "description": (
         "Manage Discord channels, categories, permission overwrites (RBAC), webhooks, and "
         "channel ordering. Actions: list_channels(guild_id), list_categories(guild_id), "
+        "get_channel(channel_id) [read type, guild ID, parent and available tags; use to verify threads], "
         "create_category(guild_id, name), create_channel(guild_id, name, type), "
         "update_channel(channel_id, ...) [name/topic/category_id/position/nsfw/"
         "slowmode_seconds/bitrate/user_limit/default_auto_archive_duration], "
@@ -772,6 +968,11 @@ _CHANNELS_SCHEMA = {
         "set_channel_permission(channel_id, target_id, target_type, allow, deny), "
         "remove_channel_permission(channel_id, target_id), list_channel_permissions(channel_id), "
         "create_webhook(channel_id, name), list_webhooks(channel_id), delete_webhook(webhook_id), "
+        "create_thread(channel_id, name, type, content?, message_id?, applied_tags?) "
+        "[creates a public thread or a forum/media post; use get_channel to verify the parent type first. "
+        "Forum/media posts require text content and may require tags. Announcement threads require "
+        "an existing message_id. Starter text never pings. If the result includes retry_safe:false, "
+        "verify the channel or returned thread before retrying], "
         "send_message(channel_id, content?, file_path?, mention_user_ids?, mention_role_ids?, "
         "reply_to_message_id?) [posts as this bot; content and/or file_path (local path to an "
         "image/file to attach, e.g. a chart you just generated) — at least one required; to tag "
@@ -781,6 +982,7 @@ _CHANNELS_SCHEMA = {
         "edit_message(channel_id, message_id, content) [edits this bot's own prior message], "
         "delete_message(channel_id, message_id), "
         "list_messages(channel_id, limit?) [read recent channel history for context, e.g. before replying]. "
+        "For member_info use the actual guild and user snowflake IDs; do not guess or retry Unknown Member unchanged. "
         "Every mutating action accepts dry_run:true to preview without executing."
     ),
     "parameters": {
@@ -789,12 +991,12 @@ _CHANNELS_SCHEMA = {
             "action": {
                 "type": "string",
                 "enum": [
-                    "list_channels", "list_categories", "list_channel_permissions",
+                    "list_channels", "list_categories", "list_channel_permissions", "get_channel",
                     "create_category", "create_channel", "update_channel",
                     "archive_channel", "delete_channel", "reorder_channels",
                     "set_channel_permission", "remove_channel_permission",
                     "create_webhook", "list_webhooks", "delete_webhook",
-                    "send_message", "edit_message", "delete_message", "list_messages",
+                    "create_thread", "send_message", "edit_message", "delete_message", "list_messages",
                 ],
             },
             "guild_id": {"type": "string"},
@@ -826,9 +1028,13 @@ _CHANNELS_SCHEMA = {
             "raw_allow": {"type": "integer"},
             "raw_deny": {"type": "integer"},
             "webhook_id": {"type": "string"},
-            "content": {"type": "string", "description": "Message text for send_message/edit_message, max 2000 chars"},
+            "content": {"type": "string", "description": "Text for send_message, edit_message, or create_thread (max 2000 chars)"},
             "file_path": {"type": "string", "description": "send_message: local filesystem path to a file/image to attach (max 8MB)"},
-            "message_id": {"type": "string", "description": "For edit_message/delete_message"},
+            "message_id": {"type": "string", "description": "For edit_message/delete_message or starting a thread from an existing message"},
+            "applied_tags": {
+                "type": "array", "items": {"type": "string"}, "maxItems": 5,
+                "description": "create_thread: tag IDs from the parent forum or media channel",
+            },
             "mention_user_ids": {"type": "array", "items": {"type": "string"}, "description": "User IDs allowed to be pinged by this send_message call"},
             "mention_role_ids": {"type": "array", "items": {"type": "string"}, "description": "Role IDs allowed to be pinged by this send_message call"},
             "reply_to_message_id": {"type": "string"},
@@ -853,6 +1059,7 @@ _ROLES_MEMBERS_SCHEMA = {
         "member_info(guild_id, user_id), update_member(guild_id, user_id, nickname, "
         "timeout_minutes), kick_member(guild_id, user_id) [requires config opt-in], "
         "ban_member(guild_id, user_id) [requires config opt-in]. "
+        "For member_info use the actual guild and user snowflake IDs; do not guess or retry Unknown Member unchanged. "
         "Every mutating action accepts dry_run:true to preview without executing."
     ),
     "parameters": {

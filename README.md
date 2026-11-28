@@ -1,6 +1,6 @@
-# hermes-discord-server-admin-plugin
+# Hermes Discord Server Admin
 
-[![test](https://github.com/Ryvexam/hermes-discord-server-admin-plugin/actions/workflows/test.yml/badge.svg)](https://github.com/Ryvexam/hermes-discord-server-admin-plugin/actions/workflows/test.yml)
+[![test](https://github.com/isyuricunha/hermes-discord-server-admin/actions/workflows/test.yml/badge.svg)](https://github.com/isyuricunha/hermes-discord-server-admin/actions/workflows/test.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](pyproject.toml)
 [![Hermes Agent plugin](https://img.shields.io/badge/Hermes%20Agent-plugin-6f42c1)](https://github.com/NousResearch/hermes-agent)
@@ -24,6 +24,10 @@ assignment) — this plugin covers channel/category CRUD, permission
 overwrites, webhooks, invites, audit log, and full role/member
 management.
 
+## Upstream and maintenance
+
+This independently maintained fork of [Ryvexam/hermes-discord-server-admin-plugin](https://github.com/Ryvexam/hermes-discord-server-admin-plugin) preserves the original MIT license and author attribution. It extends Discord administration through public Hermes plugin APIs, without core patches. The original project remains the upstream source for compatible improvements.
+
 ## Two tools
 
 ### `discord_channels`
@@ -32,6 +36,7 @@ management.
 |---|---|
 | `list_channels(guild_id)` | List all channels |
 | `list_categories(guild_id)` | List categories only |
+| `get_channel(channel_id)` | Read one guild channel or thread. Includes its type and parent, plus tag options and the tag requirement for forum and media channels. |
 | `create_category(guild_id, name)` | Create a category |
 | `create_channel(guild_id, name, type, category_id?, topic?, position?, nsfw?, slowmode_seconds?, bitrate?, user_limit?)` | Create a channel (`text`, `voice`, `category`, `announcement`, `forum`, `stage`, `media`) |
 | `update_channel(channel_id, name?, topic?, category_id?, position?, nsfw?, slowmode_seconds?, bitrate?, user_limit?)` | Rename, move, retopic, reposition, set voice/text-specific fields |
@@ -44,6 +49,7 @@ management.
 | `create_webhook(channel_id, name)` | Create a webhook, returns its URL |
 | `list_webhooks(channel_id)` / `delete_webhook(webhook_id)` | Read / remove webhooks |
 | `send_message(channel_id, content?, file_path?, mention_user_ids?, mention_role_ids?, reply_to_message_id?)` | Post as this bot. `content` and/or a local `file_path` (image/file attachment, e.g. a chart, max 8MB) — at least one required. To tag someone: put `<@user_id>`/`<@&role_id>` in `content` **and** list that id in `mention_user_ids`/`mention_role_ids` — nothing pings otherwise, see Security |
+| `create_thread(channel_id, name, type, content?, message_id?, applied_tags?)` | Start a public thread or a forum/media post. See [Create a thread](#create-a-thread) for fields and permissions. |
 | `edit_message(channel_id, message_id, content)` | Edit this bot's own prior message |
 | `delete_message(channel_id, message_id)` | Delete a message |
 | `list_messages(channel_id, limit?)` | Read recent channel history (default 20) — useful before replying |
@@ -72,10 +78,43 @@ for previewing a bulk reorganization (or a destructive action) before
 committing, and works even when the action isn't opted into yet (see
 Security).
 
+## Create a thread
+
+Call `get_channel` with the parent channel ID. Pass the reported parent
+`type` to `create_thread`. All IDs must be strings. The bot needs access
+to the parent channel, and the thread is visible to people who can view it.
+
+- `text`: Starts a public thread. Omit `message_id` for a standalone thread.
+  Starting one from an existing message is also supported.
+- `announcement`: Requires the `message_id` of an existing message in the
+  parent channel. The plugin does not post a new announcement.
+- `forum` or `media`: Requires `content`. The thread and its first message
+  are created together. If `requires_tag` is true, pass an `applied_tags`
+  array with at least one ID from `available_tags` (up to five).
+
+For text and announcement channels, the bot needs `CREATE_PUBLIC_THREADS`
+to create the thread and `SEND_MESSAGES_IN_THREADS` if you include a
+starter `content` message. For forum and media posts it needs `SEND_MESSAGES`
+in the parent channel. Discord enforces tag permissions separately.
+
+`name` must be between 1 and 100 characters, and `content` can be up to
+2,000 characters. The starter accepts text only and never pings mentions.
+Use `dry_run: true` to preview the write without contacting Discord. The
+preview cannot check live channel permissions or tags. In a text or
+announcement channel with starter content, `follow_up` shows the separate
+request that would send the message inside the thread.
+
+A successful call returns `thread_id` and `thread_url`, plus `message_id`
+if starter content was sent. Read back the thread with `get_channel` and
+check the message ID with `list_messages`. If the action returns
+`retry_safe: false`, do not recreate the thread. Check the channel first.
+If a thread ID is already returned, inspect its messages before deciding
+whether to send the starter text separately.
+
 ## Install
 
 ```bash
-hermes plugins install Ryvexam/hermes-discord-server-admin-plugin
+hermes plugins install isyuricunha/hermes-discord-server-admin
 ```
 
 Uses the same `DISCORD_BOT_TOKEN` your Discord gateway already has —

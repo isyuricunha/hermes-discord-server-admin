@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- `discord_channels` can create public threads and forum or media posts with
+  starter text. Use `get_channel` to look up the parent type and tag options
+  or to check the resulting thread.
+
 ## 1.2.0 — 2026-07-31
 
 Messages. Kanban/cron-triggered agent runs execute under the `cli`
