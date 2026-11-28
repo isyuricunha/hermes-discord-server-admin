@@ -50,6 +50,6 @@ prompt-injection surface). This plugin defends against:
 ## Reporting a vulnerability
 
 Open an issue at
-https://github.com/Ryvexam/hermes-discord-server-admin-plugin/issues,
+https://github.com/isyuricunha/hermes-discord-server-admin/issues,
 or for anything you'd rather not post publicly, contact the maintainer
 directly (see the GitHub profile).

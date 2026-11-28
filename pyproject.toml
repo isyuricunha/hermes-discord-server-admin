@@ -1,16 +1,19 @@
 [project]
-name = "hermes-discord-server-admin-plugin"
+name = "hermes-discord-server-admin"
 version = "1.2.0"
 description = "Hermes-native Discord server administration — channels, categories, ordering, webhooks, roles (incl. color), RBAC permission overwrites, invites, audit log, and member management via the public register_tool plugin API."
 readme = "README.md"
 license = { file = "LICENSE" }
 authors = [{ name = "Ryvexam" }]
+maintainers = [{ name = "Ella Mizuki" }]
 requires-python = ">=3.10"
 dependencies = []
 
 [project.urls]
-Homepage = "https://github.com/Ryvexam/hermes-discord-server-admin-plugin"
-Issues = "https://github.com/Ryvexam/hermes-discord-server-admin-plugin/issues"
+Homepage = "https://github.com/isyuricunha/hermes-discord-server-admin"
+Repository = "https://github.com/isyuricunha/hermes-discord-server-admin"
+Upstream = "https://github.com/Ryvexam/hermes-discord-server-admin-plugin"
+Issues = "https://github.com/isyuricunha/hermes-discord-server-admin/issues"
 Tracking = "https://github.com/NousResearch/hermes-agent/issues/22352"
 
 [project.optional-dependencies]
@@ -19,3 +22,17 @@ test = ["pytest>=7.0"]
 [build-system]
 requires = ["setuptools>=61.0"]
 build-backend = "setuptools.build_meta"
+
+[tool.semantic_release]
+version_toml = ["pyproject.toml:project.version"]
+version_variables = ["plugin.yaml:version"]
+tag_format = "v{version}"
+commit_message = "chore(release): {version} [skip ci]"
+
+[tool.semantic_release.branches.main]
+match = "main"
+prerelease = false
+
+[tool.semantic_release.changelog]
+mode = "update"
+insertion_flag = "<!-- version list -->"

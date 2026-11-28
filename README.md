@@ -172,6 +172,10 @@ No bot token or network access needed — all HTTP calls are mocked.
 subfolder) — matches how `hermes plugins install <ref>` resolves a
 plugin when no subdirectory is specified.
 
+## Releases and contributions
+
+The fork uses Conventional Commits and Python Semantic Release. The CI matrix validates supported Python versions before a release on the fork’s main branch. Versions in the package metadata and Hermes manifest are stamped together; releases are published on GitHub, not PyPI. Use the upstream remote to review compatible changes before incorporating them.
+
 ## License
 
 MIT — see [LICENSE](LICENSE).
