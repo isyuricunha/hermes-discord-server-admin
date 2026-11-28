@@ -2,6 +2,19 @@
 
 <!-- version list -->
 
+## v1.3.0 (2026-11-28)
+
+### Continuous Integration
+
+- Automate semantic versioning and GitHub releases
+  ([`328b07d`](https://github.com/isyuricunha/hermes-discord-server-admin/commit/328b07d4579aef5424c38f795d327ce38bf63039))
+
+### Features
+
+- Support Discord threads and forum posts
+  ([`ef30dd5`](https://github.com/isyuricunha/hermes-discord-server-admin/commit/ef30dd50cbe6e499e334da8626bc74b5942ddba7))
+
+
 ## 1.2.0 — 2026-07-31
 
 Messages. Kanban/cron-triggered agent runs execute under the `cli`
