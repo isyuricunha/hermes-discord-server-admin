@@ -529,6 +529,10 @@ def _create_thread(args: dict[str, Any], token: str) -> str:
 
     path = f"/channels/{channel_id}/threads"
     body: dict[str, Any] = {"name": name}
+    if args.get("auto_archive_duration") is not None:
+        body["auto_archive_duration"] = args["auto_archive_duration"]
+    if args.get("slowmode_seconds") is not None:
+        body["rate_limit_per_user"] = args["slowmode_seconds"]
     if applied_tags:
         body["applied_tags"] = applied_tags
     first_message = {"content": content, "allowed_mentions": {"parse": []}} if content is not None else None
@@ -641,9 +645,10 @@ def _validate_common_fields(args: dict[str, Any]) -> None:
         type(timeout) not in (int, float) or not 0 <= timeout <= 40320
     ):
         raise InputValidationError("timeout_minutes must be between 0 and 40320 (28 days).")
-    duration = args.get("default_auto_archive_duration")
-    if duration is not None and (type(duration) is not int or duration not in (60, 1440, 4320, 10080)):
-        raise InputValidationError("default_auto_archive_duration must be 60, 1440, 4320 or 10080.")
+    for field in ("default_auto_archive_duration", "auto_archive_duration"):
+        duration = args.get(field)
+        if duration is not None and (type(duration) is not int or duration not in (60, 1440, 4320, 10080)):
+            raise InputValidationError(f"{field} must be 60, 1440, 4320 or 10080.")
 
 
 def _validate_positions(positions: Any) -> None:
@@ -1212,6 +1217,7 @@ _CHANNELS_SCHEMA = {
             "bitrate": {"type": "integer", "description": "Voice channel bitrate in bps"},
             "user_limit": {"type": "integer", "description": "Voice channel max occupants, 0 = unlimited"},
             "default_auto_archive_duration": {"type": "integer", "enum": [60, 1440, 4320, 10080]},
+            "auto_archive_duration": {"type": "integer", "enum": [60, 1440, 4320, 10080], "description": "create_thread: inactivity minutes before auto-archive"},
             "archive_category_id": {"type": "string"},
             "prefix": {"type": "string"},
             "positions": {

@@ -25,7 +25,7 @@ Both tools accept an `action` and the arguments for that action. All Discord IDs
 | `create_webhook(channel_id, name)` | Create a webhook, returns its URL |
 | `list_webhooks(channel_id)` / `delete_webhook(webhook_id)` | Read / remove webhooks |
 | `send_message(channel_id, content?, file_path?, mention_user_ids?, mention_role_ids?, reply_to_message_id?)` | Post as this bot. `content` and/or a local `file_path` (image/file attachment, e.g. a chart, max 8 MiB); at least one required. To tag someone: put `<@user_id>`/`<@&role_id>` in `content` **and** list that id in `mention_user_ids`/`mention_role_ids`; nothing pings otherwise, see [Security](../README.md#security) |
-| `create_thread(channel_id, name, type, content?, message_id?, applied_tags?)` | Start a public thread or a forum/media post. See [Create a thread](#create-a-thread) for fields and permissions. |
+| `create_thread(channel_id, name, type, content?, message_id?, applied_tags?, auto_archive_duration?, slowmode_seconds?)` | Start a public thread or a forum/media post. See [Create a thread](#create-a-thread) for fields and permissions. |
 | `edit_message(channel_id, message_id, content)` | Edit this bot's own prior message |
 | `delete_message(channel_id, message_id)` | Delete a message |
 | `list_messages(channel_id, limit?, before?, after?, around?)` | Read channel history (1-100 messages, default 20). Use at most one of before, after or around for pagination. |
@@ -91,6 +91,8 @@ check the message ID with `list_messages`. If the action returns
 `retry_safe: false`, do not recreate the thread. Check the channel first.
 If a thread ID is already returned, inspect its messages before deciding
 whether to send the starter text separately.
+
+Threads and forum posts accept `auto_archive_duration` (60, 1440, 4320 or 10080 minutes) and `slowmode_seconds` (0 to 21600). These values are included in dry-run previews.
 
 ## Permission names
 

@@ -369,3 +369,17 @@ def test_round_21_documented_permission_bits(plugin,name,bit):
     result=call(plugin,"update_role",roles=True,guild_id="1",role_id="2",permissions=[name],dry_run=True)
     assert result["body"]["permissions"]==str(1<<bit)
 
+
+
+
+@pytest.mark.parametrize("kind",["text","forum","media"])
+def test_round_22_thread_options(plugin,kind):
+    result=call(plugin,"create_thread",channel_id="1",name="example",type=kind,content="hello",auto_archive_duration=1440,slowmode_seconds=10,dry_run=True)
+    assert result["body"]["auto_archive_duration"]==1440
+    assert result["body"]["rate_limit_per_user"]==10
+
+def test_round_22_invalid_autoarchive(plugin):
+    with patch.object(plugin,"_discord_request") as req:
+        assert "auto_archive_duration" in call(plugin,"create_thread",channel_id="1",name="example",type="text",auto_archive_duration=5)["error"]
+        req.assert_not_called()
+
