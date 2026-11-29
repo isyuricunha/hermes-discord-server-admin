@@ -722,12 +722,15 @@ def _channels_handler(args: Dict[str, Any], **_kw: Any) -> str:
             # Deny-by-default on mentions: nothing pings unless explicitly listed here,
             # so an agent can't accidentally @everyone/@here via message content.
             allowed_mentions: Dict[str, Any] = {"parse": []}
-            mention_users = args.get("mention_user_ids") or []
-            mention_roles = args.get("mention_role_ids") or []
+            mention_users = args.get("mention_user_ids", [])
+            mention_roles = args.get("mention_role_ids", [])
+            for field, ids in (("mention_user_ids", mention_users), ("mention_role_ids", mention_roles)):
+                if not isinstance(ids, list) or len(ids) > 100 or not all(_is_snowflake(v) for v in ids):
+                    return tool_error(f"{field} must be a list of at most 100 Discord snowflake strings.")
             if mention_users:
-                allowed_mentions["users"] = list(mention_users)
+                allowed_mentions["users"] = list(dict.fromkeys(mention_users))
             if mention_roles:
-                allowed_mentions["roles"] = list(mention_roles)
+                allowed_mentions["roles"] = list(dict.fromkeys(mention_roles))
             body: Dict[str, Any] = {"allowed_mentions": allowed_mentions}
             if content:
                 body["content"] = content

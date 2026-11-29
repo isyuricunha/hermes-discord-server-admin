@@ -94,3 +94,16 @@ def test_round_05_reply_does_not_ping_author(plugin):
     result=call(plugin,"send_message",channel_id="1",content="hello",reply_to_message_id="2",dry_run=True)
     assert result["body"]["allowed_mentions"]["replied_user"] is False
 
+
+
+
+@pytest.mark.parametrize("field,bad",[("mention_user_ids","123"),("mention_role_ids",[123]),("mention_user_ids",["1/2"]),("mention_role_ids",["1"]*101),("mention_user_ids",None)])
+def test_round_06_mentions_reject_malformed_lists(plugin,field,bad):
+    with patch.object(plugin,"_discord_request") as request:
+        assert field in call(plugin,"send_message",channel_id="1",content="hi",**{field:bad})["error"]
+        request.assert_not_called()
+
+def test_round_06_mentions_deduplicated(plugin):
+    r=call(plugin,"send_message",channel_id="1",content="<@2>",mention_user_ids=["2","2"],dry_run=True)
+    assert r["body"]["allowed_mentions"]["users"]==["2"]
+
