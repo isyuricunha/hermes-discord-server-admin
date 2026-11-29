@@ -9,6 +9,7 @@ READ_ACTIONS = frozenset({
     "list_audit_log", "inspect_permissions", "inspect_hierarchy", "inspect_capabilities",
     "list_active_threads", "list_archived_threads", "list_thread_members", "list_forum_tags", "list_automod_rules", "get_automod_rule",
     "list_scheduled_events", "get_scheduled_event", "list_event_users",
+    "list_bans", "get_ban", "list_reaction_users",
 })
 CHANNEL_ACTIONS = frozenset({
     "get_channel", "list_channel_permissions", "update_channel", "archive_channel",
@@ -18,6 +19,7 @@ CHANNEL_ACTIONS = frozenset({
     "update_thread", "list_thread_members", "join_thread", "leave_thread",
     "add_thread_member", "remove_thread_member",
     "list_forum_tags", "create_forum_tag", "update_forum_tag", "delete_forum_tag", "update_forum", "set_post_tags",
+    "add_reaction", "remove_own_reaction", "remove_user_reaction", "list_reaction_users", "bulk_delete_messages",
 })
 GUILD_ACTIONS = frozenset({
     "list_channels", "list_categories", "create_category", "create_channel",
@@ -28,6 +30,7 @@ GUILD_ACTIONS = frozenset({
     "create_automod_rule", "update_automod_rule", "delete_automod_rule",
     "list_scheduled_events", "get_scheduled_event", "list_event_users",
     "create_scheduled_event", "update_scheduled_event", "delete_scheduled_event",
+    "list_bans", "get_ban", "unban_member",
 })
 INDIRECT_ACTIONS = frozenset({"delete_webhook", "revoke_invite"})
 ACTIONS = CHANNEL_ACTIONS | GUILD_ACTIONS | INDIRECT_ACTIONS | {"inspect_permissions", "inspect_capabilities"}

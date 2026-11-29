@@ -65,6 +65,8 @@ from .attachments import upload_paths, metadata as attachment_metadata, Attachme
 from .admin_common import AdminError, uncertain as admin_uncertain
 from .automod import ACTIONS as AUTOMOD_ACTIONS, READ as AUTOMOD_READ, execute as manage_automod
 from .scheduled_events import ACTIONS as EVENT_ACTIONS, READ as EVENT_READ, execute as manage_event
+from .moderation import (GUILD_ACTIONS as BAN_ACTIONS, CHANNEL_ACTIONS as MOD_CHANNEL_ACTIONS,
+                         guild_execute as manage_bans, channel_execute as manage_moderation)
 
 logger = logging.getLogger(__name__)
 _rate_limits = RateLimits(clock=time.monotonic)
@@ -87,7 +89,7 @@ _RESPONSE_BODY_MAX_BYTES = 1_000_000
 _MAX_TOTAL_UPLOAD_BYTES = 20 * 1024 * 1024
 _MAX_UPLOAD_BYTES = 8 * 1024 * 1024  # conservative; default bot upload cap is higher but varies by server boost tier
 
-_DESTRUCTIVE_ACTIONS = frozenset({"delete_channel", "delete_role", "kick_member", "ban_member"})
+_DESTRUCTIVE_ACTIONS = frozenset({"delete_channel", "delete_role", "kick_member", "ban_member", "bulk_delete_messages"})
 
 _CHANNEL_TYPES = {
     "text": 0, "voice": 2, "category": 4, "announcement": 5,
@@ -784,6 +786,37 @@ def _channels_impl(args: Dict[str, Any], **_kw: Any) -> str:
         return tool_error(str(exc))
 
     try:
+        if action in MOD_CHANNEL_ACTIONS:
+            reason = args.get("reason")
+            if reason is not None and (action != "bulk_delete_messages" or not isinstance(reason, str) or not reason.strip() or len(reason) > 512):
+                return tool_error("reason is only supported for bulk deletion and must be 1 to 512 characters.")
+
+            def moderation_request(verb, route, *body):
+                try:
+                    if verb == "GET" or reason is None:
+                        return _discord_request(verb, route, token, *body)
+                    return _discord_request(verb, route, token, *body, reason=reason)
+                except DiscordAPIError as exc:
+                    if verb != "GET" and exc.status >= 500:
+                        raise AdminWriteUnconfirmed(exc.status) from exc
+                    raise
+                except (OSError, HTTPException, json.JSONDecodeError, UnicodeError) as exc:
+                    if verb != "GET":
+                        raise AdminWriteUnconfirmed() from exc
+                    raise
+            try:
+                data = manage_moderation(action, args, moderation_request, lambda: _destructive_allowed(action))
+                if data.get("dry_run") and reason is not None:
+                    data["headers"] = {"X-Audit-Log-Reason": urllib.parse.quote(reason, safe="")}
+                return tool_result(**data)
+            except AdminWriteUnconfirmed as exc:
+                data = admin_uncertain()
+                if exc.status is not None:
+                    data["http_status"] = exc.status
+                return tool_result(**data)
+            except AdminError as exc:
+                return tool_error(str(exc))
+
         if action == "get_channel":
             return _get_channel(args, token)
 
@@ -1152,7 +1185,7 @@ def _inspect_permissions(args: dict[str, Any], token: str) -> str:
 _AUDITED_ROLE_ACTIONS = frozenset({
     "create_role", "update_role", "delete_role", "reorder_roles",
     "assign_role", "remove_role", "update_member", "kick_member", "ban_member",
-}) | (AUTOMOD_ACTIONS - AUTOMOD_READ) | (EVENT_ACTIONS - EVENT_READ)
+}) | (AUTOMOD_ACTIONS - AUTOMOD_READ) | (EVENT_ACTIONS - EVENT_READ) | {"unban_member"}
 
 
 def _roles_members_handler(args: Dict[str, Any], **kwargs: Any) -> str:
@@ -1223,9 +1256,9 @@ def _roles_members_impl(args: Dict[str, Any], **_kw: Any) -> str:
             raise
 
     try:
-        if action in AUTOMOD_ACTIONS | EVENT_ACTIONS:
+        if action in AUTOMOD_ACTIONS | EVENT_ACTIONS | BAN_ACTIONS:
             try:
-                handler = manage_automod if action in AUTOMOD_ACTIONS else manage_event
+                handler = manage_automod if action in AUTOMOD_ACTIONS else manage_event if action in EVENT_ACTIONS else manage_bans
                 return result(**handler(action, args, admin_request))
             except AdminWriteUnconfirmed as exc:
                 data = admin_uncertain()
@@ -1477,7 +1510,9 @@ _CHANNELS_SCHEMA = {
         "mention_user_ids/mention_role_ids — nothing pings unless explicitly allow-listed here, "
         "so plain content can never trigger @everyone/@here], "
         "edit_message(channel_id, message_id, content?, embeds?) [edits this bot's own prior message; omit embeds to preserve, pass [] to remove], "
-        "delete_message(channel_id, message_id), "
+        "delete_message(channel_id, message_id), bulk_delete_messages(channel_id, message_ids, reason?) [2-100 recent IDs; requires config opt-in], "
+        "add_reaction(channel_id, message_id, emoji), remove_own_reaction(channel_id, message_id, emoji), "
+        "remove_user_reaction(channel_id, message_id, emoji, user_id), list_reaction_users(channel_id, message_id, emoji, limit?, after?, reaction_type?). "
         "list_messages(channel_id, limit?, before?, after?, around?) [read channel history, including author IDs]. "
         "For member_info use the actual guild and user snowflake IDs; do not guess or retry Unknown Member unchanged. "
         "Every mutating action accepts dry_run:true to preview without executing. Operator scope may deny actions or resources; a preview is not authorization. For complex administration or uncertain writes, load the skill discord-server-admin:administering-discord if available."
@@ -1497,6 +1532,7 @@ _CHANNELS_SCHEMA = {
                     "list_active_threads", "list_archived_threads", "update_thread", "list_thread_members",
                     "join_thread", "leave_thread", "add_thread_member", "remove_thread_member",
                     "list_forum_tags", "create_forum_tag", "update_forum_tag", "delete_forum_tag", "update_forum", "set_post_tags",
+                    *sorted(MOD_CHANNEL_ACTIONS),
                 ],
             },
             "guild_id": {"type": "string"},
@@ -1546,6 +1582,10 @@ _CHANNELS_SCHEMA = {
             "raw_deny": {"type": "integer"},
             "webhook_id": {"type": "string"},
             "content": {"type": "string", "description": "Text for send_message, edit_message, or create_thread (max 2000 chars)"},
+            "message_ids": {"type": "array", "minItems": 2, "maxItems": 100, "items": {"type": "string"}},
+            "emoji": {"type": "string", "description": "Unicode emoji or custom name:id"},
+            "reaction_type": {"type": "integer", "enum": [0, 1]},
+            "reason": {"type": "string", "maxLength": 512, "description": "Bulk deletion audit reason"},
             "embeds": embed_schema(),
             "file_paths": {"type": "array", "minItems": 1, "maxItems": 10, "items": {"type": "string"}, "description": "send_message: local file paths; 8 MiB each and 20 MiB combined; use instead of file_path"},
             "file_path": {"type": "string", "description": "send_message: local filesystem path to a file/image to attach (max 8MB)"},
@@ -1592,6 +1632,7 @@ _ROLES_MEMBERS_SCHEMA = {
         "create_scheduled_event(guild_id, name, entity_type, scheduled_start_time, scheduled_end_time?, channel_id?, location?, description?), "
         "update_scheduled_event(guild_id, event_id, ...), delete_scheduled_event(guild_id, event_id), "
         "list_event_users(guild_id, event_id, limit?, before? or after?). "
+        "list_bans(guild_id, limit?, before? or after?), get_ban(guild_id, user_id), unban_member(guild_id, user_id, reason?). "
         "For member_info use the actual guild and user snowflake IDs; do not guess or retry Unknown Member unchanged. "
         "Every mutating action accepts dry_run:true to preview without executing. Operator scope may deny actions or resources; a preview is not authorization. For complex administration or uncertain writes, load the skill discord-server-admin:administering-discord if available."
     ),
@@ -1606,7 +1647,7 @@ _ROLES_MEMBERS_SCHEMA = {
                     "assign_role", "remove_role",
                     "create_invite", "list_invites", "revoke_invite", "list_audit_log",
                     "update_member", "kick_member", "ban_member",
-                    *sorted(AUTOMOD_ACTIONS), *sorted(EVENT_ACTIONS),
+                    *sorted(AUTOMOD_ACTIONS), *sorted(EVENT_ACTIONS), *sorted(BAN_ACTIONS),
                 ],
             },
             "guild_id": {"type": "string"},

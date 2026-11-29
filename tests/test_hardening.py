@@ -505,6 +505,10 @@ _CHANNEL_DRY_RUNS = {
     "send_message": {"channel_id":"1","file_path":"not-read-in-dry-run.txt"},
     "edit_message": {"channel_id":"1","message_id":"2","content":"test"},
     "delete_message": {"channel_id":"1","message_id":"2"},
+    "bulk_delete_messages": {"channel_id":"1","message_ids":[str(((int(__import__("time").time()*1000)-1420070400000)<<22)+i) for i in (1,2)]},
+    "add_reaction": {"channel_id":"1","message_id":"2","emoji":"🙂"},
+    "remove_own_reaction": {"channel_id":"1","message_id":"2","emoji":"🙂"},
+    "remove_user_reaction": {"channel_id":"1","message_id":"2","emoji":"🙂","user_id":"3"},
     "create_thread": {"channel_id":"1","type":"text","name":"test"},
     "update_thread": {"channel_id":"1","archived":True},
     "create_forum_tag": {"channel_id":"1","tag_name":"news"},
@@ -529,6 +533,7 @@ _ROLE_DRY_RUNS = {
     "update_member": {"guild_id":"1","user_id":"2","nickname":"test"},
     "kick_member": {"guild_id":"1","user_id":"2"},
     "ban_member": {"guild_id":"1","user_id":"2"},
+    "unban_member": {"guild_id":"1","user_id":"2"},
     "create_automod_rule": {"guild_id":"1","name":"filter","trigger_type":3,"automod_actions":[{"type":1}]},
     "update_automod_rule": {"guild_id":"1","rule_id":"2","enabled":False},
     "delete_automod_rule": {"guild_id":"1","rule_id":"2"},
@@ -555,5 +560,5 @@ def test_round_28_all_mutations_preview_without_network_or_file_reads(plugin,rol
 def test_round_28_mutation_matrix_covers_schema(plugin):
     channels=set(plugin._CHANNELS_SCHEMA["parameters"]["properties"]["action"]["enum"])
     roles=set(plugin._ROLES_MEMBERS_SCHEMA["parameters"]["properties"]["action"]["enum"])
-    assert set(_CHANNEL_DRY_RUNS) == channels-{"list_channels","list_categories","list_channel_permissions","get_channel","list_webhooks","list_messages","list_active_threads","list_archived_threads","list_thread_members","list_forum_tags"}
-    assert set(_ROLE_DRY_RUNS) == roles-{"list_roles","member_info","list_invites","list_audit_log","inspect_permissions","inspect_hierarchy","inspect_capabilities","list_automod_rules","get_automod_rule","list_scheduled_events","get_scheduled_event","list_event_users"}
+    assert set(_CHANNEL_DRY_RUNS) == channels-{"list_channels","list_categories","list_channel_permissions","get_channel","list_webhooks","list_messages","list_active_threads","list_archived_threads","list_thread_members","list_forum_tags","list_reaction_users"}
+    assert set(_ROLE_DRY_RUNS) == roles-{"list_roles","member_info","list_invites","list_audit_log","inspect_permissions","inspect_hierarchy","inspect_capabilities","list_automod_rules","get_automod_rule","list_scheduled_events","get_scheduled_event","list_event_users","list_bans","get_ban"}
