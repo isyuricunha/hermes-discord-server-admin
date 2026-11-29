@@ -1,181 +1,145 @@
 # Hermes Discord Server Admin
 
-[![test](https://github.com/isyuricunha/hermes-discord-server-admin/actions/workflows/test.yml/badge.svg)](https://github.com/isyuricunha/hermes-discord-server-admin/actions/workflows/test.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](pyproject.toml)
-[![Hermes Agent plugin](https://img.shields.io/badge/Hermes%20Agent-plugin-6f42c1)](https://github.com/NousResearch/hermes-agent)
-[![No core patches](https://img.shields.io/badge/core%20files-not%20patched-brightgreen)](SECURITY.md)
+[![CI](https://github.com/isyuricunha/hermes-discord-server-admin/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/isyuricunha/hermes-discord-server-admin/actions/workflows/test.yml)
+[![Release](https://img.shields.io/github/v/release/isyuricunha/hermes-discord-server-admin)](https://github.com/isyuricunha/hermes-discord-server-admin/releases)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-Hermes-native Discord server administration: channels, categories,
-ordering, webhooks, per-channel permission overwrites (RBAC), roles
-(name, color, permissions, hoist, mentionable, ordering), invites, the
-audit log, and member management. Implemented entirely through
-Hermes's public `register_tool` plugin API (`hermes_cli/plugins.py`).
-No Hermes core files are patched.
+A plugin for [Hermes Agent](https://github.com/NousResearch/hermes-agent) that lets your Discord bot organize servers, manage roles and permissions, create forum posts, and handle everyday moderation tasks from a conversation.
 
-Fills the gap tracked at
-[NousResearch/hermes-agent#22352](https://github.com/NousResearch/hermes-agent/issues/22352)
-(open, two competing core PRs unmerged as of writing) as a standalone
-plugin instead — survives `hermes update`, where a core patch wouldn't.
+It adds two tools to Hermes through its public plugin API. Your existing Discord integration stays in place, and no Hermes core files need to be changed.
 
-Complements, doesn't replace, Hermes's built-in `discord` /
-`discord_admin` tools (read, messages, threads, basic role
-assignment) — this plugin covers channel/category CRUD, permission
-overwrites, webhooks, invites, audit log, and full role/member
-management.
+[Install](#install) · [Usage](#usage) · [Configuration](#configuration) · [Tool reference](docs/reference.md) · [Changelog](CHANGELOG.md)
 
-## Upstream and maintenance
+## Features
 
-This independently maintained fork of [Ryvexam/hermes-discord-server-admin-plugin](https://github.com/Ryvexam/hermes-discord-server-admin-plugin) preserves the original MIT license and author attribution. It extends Discord administration through public Hermes plugin APIs, without core patches. The original project remains the upstream source for compatible improvements.
-
-## Two tools
-
-### `discord_channels`
-
-| Action | Description |
-|---|---|
-| `list_channels(guild_id)` | List all channels |
-| `list_categories(guild_id)` | List categories only |
-| `get_channel(channel_id)` | Read one guild channel or thread. Includes its type and parent, plus tag options and the tag requirement for forum and media channels. |
-| `create_category(guild_id, name)` | Create a category |
-| `create_channel(guild_id, name, type, category_id?, topic?, position?, nsfw?, slowmode_seconds?, bitrate?, user_limit?)` | Create a channel (`text`, `voice`, `category`, `announcement`, `forum`, `stage`, `media`) |
-| `update_channel(channel_id, name?, topic?, category_id?, position?, nsfw?, slowmode_seconds?, bitrate?, user_limit?)` | Rename, move, retopic, reposition, set voice/text-specific fields |
-| `archive_channel(channel_id, archive_category_id?, prefix?)` | **Non-destructive**: renames (default prefix `archive-`) and optionally moves to an archive category — never deletes |
-| `delete_channel(channel_id)` | Real deletion — **requires config opt-in**, see Security |
-| `reorder_channels(guild_id, positions)` | Bulk reposition — `positions: [{id, position}, ...]` |
-| `set_channel_permission(channel_id, target_id, target_type, allow?, deny?)` | Create/update a permission overwrite for a role or member |
-| `remove_channel_permission(channel_id, target_id)` | Remove a permission overwrite |
-| `list_channel_permissions(channel_id)` | Read a channel's overwrites |
-| `create_webhook(channel_id, name)` | Create a webhook, returns its URL |
-| `list_webhooks(channel_id)` / `delete_webhook(webhook_id)` | Read / remove webhooks |
-| `send_message(channel_id, content?, file_path?, mention_user_ids?, mention_role_ids?, reply_to_message_id?)` | Post as this bot. `content` and/or a local `file_path` (image/file attachment, e.g. a chart, max 8MB) — at least one required. To tag someone: put `<@user_id>`/`<@&role_id>` in `content` **and** list that id in `mention_user_ids`/`mention_role_ids` — nothing pings otherwise, see Security |
-| `create_thread(channel_id, name, type, content?, message_id?, applied_tags?)` | Start a public thread or a forum/media post. See [Create a thread](#create-a-thread) for fields and permissions. |
-| `edit_message(channel_id, message_id, content)` | Edit this bot's own prior message |
-| `delete_message(channel_id, message_id)` | Delete a message |
-| `list_messages(channel_id, limit?)` | Read recent channel history (default 20) — useful before replying |
-
-### `discord_roles_members`
-
-| Action | Description |
-|---|---|
-| `list_roles(guild_id)` | List roles |
-| `create_role(guild_id, name, color?, permissions?, hoist?, mentionable?)` | Create a role |
-| `update_role(guild_id, role_id, name?, color?, permissions?, hoist?, mentionable?)` | Edit a role, incl. recoloring |
-| `delete_role(guild_id, role_id)` | **Requires config opt-in** |
-| `reorder_roles(guild_id, positions)` | Bulk reposition — `positions: [{id, position}, ...]` |
-| `assign_role(guild_id, user_id, role_id)` / `remove_role(...)` | Grant/revoke a role |
-| `create_invite(channel_id, max_age?, max_uses?, temporary?)` | Create an invite link |
-| `list_invites(guild_id)` / `revoke_invite(invite_code)` | Read / revoke invites |
-| `list_audit_log(guild_id, limit?)` | Read-only: recent server changes |
-| `member_info(guild_id, user_id)` | Read a member's roles/nickname/timeout state |
-| `update_member(guild_id, user_id, nickname?, timeout_minutes?)` | Rename or timeout a member (`timeout_minutes: 0` clears an existing timeout) |
-| `kick_member(guild_id, user_id)` | **Requires config opt-in** |
-| `ban_member(guild_id, user_id, delete_message_seconds?)` | **Requires config opt-in** |
-
-**Every mutating action accepts `dry_run: true`** — returns the exact
-HTTP method/path/body that *would* be sent, no API call made. Useful
-for previewing a bulk reorganization (or a destructive action) before
-committing, and works even when the action isn't opted into yet (see
-Security).
-
-## Create a thread
-
-Call `get_channel` with the parent channel ID. Pass the reported parent
-`type` to `create_thread`. All IDs must be strings. The bot needs access
-to the parent channel, and the thread is visible to people who can view it.
-
-- `text`: Starts a public thread. Omit `message_id` for a standalone thread.
-  Starting one from an existing message is also supported.
-- `announcement`: Requires the `message_id` of an existing message in the
-  parent channel. The plugin does not post a new announcement.
-- `forum` or `media`: Requires `content`. The thread and its first message
-  are created together. If `requires_tag` is true, pass an `applied_tags`
-  array with at least one ID from `available_tags` (up to five).
-
-For text and announcement channels, the bot needs `CREATE_PUBLIC_THREADS`
-to create the thread and `SEND_MESSAGES_IN_THREADS` if you include a
-starter `content` message. For forum and media posts it needs `SEND_MESSAGES`
-in the parent channel. Discord enforces tag permissions separately.
-
-`name` must be between 1 and 100 characters, and `content` can be up to
-2,000 characters. The starter accepts text only and never pings mentions.
-Use `dry_run: true` to preview the write without contacting Discord. The
-preview cannot check live channel permissions or tags. In a text or
-announcement channel with starter content, `follow_up` shows the separate
-request that would send the message inside the thread.
-
-A successful call returns `thread_id` and `thread_url`, plus `message_id`
-if starter content was sent. Read back the thread with `get_channel` and
-check the message ID with `list_messages`. If the action returns
-`retry_safe: false`, do not recreate the thread. Check the channel first.
-If a thread ID is already returned, inspect its messages before deciding
-whether to send the starter text separately.
+| Area | What you can do |
+| --- | --- |
+| Channels and categories | List, create, rename, move, reorder, archive, and delete channels. |
+| Threads and forums | Create public threads and forum or media posts, including required tags and starter messages. |
+| Messages | Read, send, edit, delete, reply, attach a local file, and mention selected users or roles. |
+| Roles and permissions | Create, edit, reorder, assign, and remove roles; manage channel permission overwrites. |
+| Members and moderation | Inspect members, edit nicknames, set or clear timeouts, kick, and ban. |
+| Invites, webhooks, and auditing | Create, list, and revoke invites; manage webhooks; inspect the server audit log. |
 
 ## Install
 
-```bash
-hermes plugins install isyuricunha/hermes-discord-server-admin
-```
+### Requirements
 
-Uses the same `DISCORD_BOT_TOKEN` your Discord gateway already has —
-no separate credential. Enable the tools (per platform, since Discord
-server management only makes sense on the `discord` surface):
+- Hermes Agent with its plugin manager and Discord integration configured. See the [Hermes plugin guide](https://hermes-agent.nousresearch.com/docs/user-guide/features/plugins).
+- A Discord bot token already configured as `DISCORD_BOT_TOKEN` in the Hermes profile.
+- The bot must belong to the target server and have the permissions needed for the requested actions.
+
+The plugin has no additional Python runtime dependencies. Its test matrix covers Python 3.10 through 3.14.
+
+### Quick start
+
+Install and enable the plugin in the Hermes profile that runs your Discord bot:
 
 ```bash
+hermes plugins install isyuricunha/hermes-discord-server-admin --enable
 hermes tools enable discord_channels discord_roles_members --platform discord
+hermes tools list --platform discord
 ```
 
-The bot's actual Discord permissions still gate what it can do
-server-side — inviting it with `Manage Channels` / `Manage Roles`
-(and placing its role above any role it needs to manage) is still
-required regardless of this plugin being installed.
+Check that both toolsets are enabled. Start a new Discord conversation/session so Hermes loads the registered Python tools. If Hermes reports a security caution for the external repository, review the findings before accepting installation.
 
-## Permission names
+Ask your bot to list the channels and categories in the current server. This is a read-only operation and a useful first check of the bot's access.
 
-`allow`/`deny`/`permissions` accept friendly names instead of raw
-bitfields: `create_instant_invite`, `kick_members`, `ban_members`,
-`administrator`, `manage_channels`, `manage_guild`, `add_reactions`,
-`view_audit_log`, `view_channel`, `send_messages`, `manage_messages`,
-`embed_links`, `attach_files`, `read_message_history`,
-`mention_everyone`, `use_external_emojis`, `connect`, `speak`,
-`mute_members`, `deafen_members`, `move_members`, `manage_roles`,
-`manage_webhooks`, `send_messages_in_threads`. A raw integer bitfield
-is also accepted (`raw_permissions`, `raw_allow`, `raw_deny`) for
-anything not in that list — logged distinctly so it's easy to spot in
-a review.
+For an existing installation from the original upstream repository, review any local changes before replacing it with the fork.
 
-## Security model
+## Usage
 
-| Concern | Handling |
-|---|---|
-| Credential | `DISCORD_BOT_TOKEN` (env) only — never accepted from a tool call. |
-| Destructive actions | `delete_channel`, `delete_role`, `kick_member`, `ban_member` are **deny-by-default**. Only run when explicitly named in `discord_server_admin.destructive_actions` (list or comma-separated string) in `config.yaml`. |
-| Preview before committing | Every mutating action supports `dry_run: true` — including the four gated ones, since a dry run makes no real API call and is safe to preview before deciding to enable it. |
-| Permission grants | Validated against a fixed name→bit map by default; a raw bitfield override is accepted but logged distinctly (`raw_permissions`/`raw_allow`/`raw_deny`), so a reviewer scanning logs can spot when one was used. |
-| Rate limiting | A 429 is retried once after sleeping for Discord's own `Retry-After` — relevant for bulk reorganizations (many channels/roles touched in one operation). |
-| Mentions | `send_message` is deny-by-default on pings (`allowed_mentions.parse: []`) — a target only gets pinged if its id is explicitly passed in `mention_user_ids`/`mention_role_ids`, so message text alone can never trigger `@everyone`/`@here` or an accidental ping. |
-| File uploads | `multipart/form-data`, capped at 8MB, no third-party dependency. Path must be a real local file — remote URLs aren't fetched. |
-| Role hierarchy | Discord enforces this independently — the bot's own role must sit above any role it edits/assigns/deletes, or the API returns 403 regardless of this plugin's config. 403s are enriched with a hint pointing at the likely missing permission or hierarchy issue. |
+You can give Hermes ordinary instructions in Discord. Specify the target server or channel if there is any ambiguity.
 
-## Testing
+### Inspect a server
+
+> List the channels and categories in this server, grouped by category. Do not make any changes.
+
+### Preview a change
+
+> Preview creating a text channel named community-help. Use dry run and show the planned request. Do not create the channel yet.
+
+Every mutating action supports `dry_run: true`, which previews the planned request without contacting Discord. The preview does not verify live permissions.
+
+### Publish a forum post
+
+> Inspect the community forum and its available tags, then preview a post titled Community guidelines with a short starter message. Do not publish until I confirm.
+
+The bot must read the parent channel first. Forum and media posts require starter content and may require tags; public threads in text or announcement channels have different creation rules. See the [thread creation guide](docs/reference.md#create-a-thread) for details and retry precautions.
+
+### Available tools
+
+| Tool | Scope |
+| --- | --- |
+| `discord_channels` | Channels, categories, threads, messages, channel permissions, and webhooks. |
+| `discord_roles_members` | Roles, members, moderation, invites, and audit logs. |
+
+The [tool reference](docs/reference.md) lists the actions, arguments, permissions, and limits for both tools.
+
+## Configuration
+
+The plugin reads the existing bot token from the environment. Never include tokens in tool arguments, chat messages, or bug reports.
+
+Channel deletion, role deletion, kicks, and bans are disabled by default. To allow individual actions, edit the `config.yaml` of the relevant Hermes profile. For example, the following explicitly keeps all four disabled:
+
+```yaml
+discord_server_admin:
+  destructive_actions: []
+```
+
+Only add an action name if you intend to allow it. Valid entries are `delete_channel`, `delete_role`, `kick_member`, and `ban_member`. Other mutating actions are not covered by this opt-in list.
+
+## Security
+
+- Grant the bot only the Discord permissions it needs. Its actual permissions and role hierarchy still determine which operations Discord accepts.
+- Use dry runs before bulk changes and permission grants.
+- Prefer channel archiving when deletion is unnecessary. Archiving renames the channel and can move it into an archive category; it does not delete messages.
+- Message pings are disabled unless user or role IDs are explicitly allowed. Message text alone cannot trigger an everyone or here ping.
+- Treat webhook URLs returned by the tools as credentials.
+
+See [SECURITY.md](SECURITY.md) for the threat model and vulnerability reporting, and the [tool reference](docs/reference.md#security-model) for operation-specific safeguards.
+
+## Limits and troubleshooting
+
+| Situation | What to check |
+| --- | --- |
+| Tools are missing | Confirm plugin and toolset selection, then start a new session. |
+| Discord returns 403 | Check channel permissions and the bot's role hierarchy. |
+| Discord returns 429 | The client retries once using Discord's retry delay; it is not a full rate-limit scheduler. |
+| Upload rejected | Attach a local file no larger than 8 MiB. Remote URLs are not fetched. |
+| Thread creation fails | Check the parent type, required tags, and the returned `retry_safe` flag before retrying. |
+
+The plugin does not create private threads or manage forum tags. It does not pre-check effective Discord permissions, and dry runs cannot establish whether Discord will accept a request.
+
+## Update
 
 ```bash
-pip install pytest
-pytest tests/
+hermes plugins update discord-server-admin
 ```
 
-No bot token or network access needed — all HTTP calls are mocked.
+Start a new session after updating Python tools. See [releases](https://github.com/isyuricunha/hermes-discord-server-admin/releases) for changes.
 
-## Repo layout
+## Development
 
-`plugin.yaml` and `__init__.py` sit at the repo root (not in a
-subfolder) — matches how `hermes plugins install <ref>` resolves a
-plugin when no subdirectory is specified.
+From a checkout of this repository, in a Python virtual environment:
 
-## Releases and contributions
+```bash
+python -m pip install pytest
+python -m pytest tests/
+```
 
-The fork uses Conventional Commits and Python Semantic Release. The CI matrix validates supported Python versions before a release on the fork’s main branch. Versions in the package metadata and Hermes manifest are stamped together; releases are published on GitHub, not PyPI. Use the upstream remote to review compatible changes before incorporating them.
+Tests mock Discord HTTP calls and require no bot token. With Hermes installed, the plugin can also be checked using its own validator:
 
-## License
+```bash
+hermes plugins validate .
+```
 
-MIT — see [LICENSE](LICENSE).
+The root contains the plugin manifest and entry point. GitHub Actions runs the test matrix before Python Semantic Release publishes a version on the fork's main branch. Contributions use Conventional Commits.
+
+Report bugs and feature requests in [GitHub Issues](https://github.com/isyuricunha/hermes-discord-server-admin/issues). Do not include tokens, webhook URLs, or private server information.
+
+## Credits and license
+
+Independently maintained fork of [Ryvexam/hermes-discord-server-admin-plugin](https://github.com/Ryvexam/hermes-discord-server-admin-plugin). The original implementation and copyright belong to the upstream author.
+
+Licensed under the [MIT License](LICENSE).
