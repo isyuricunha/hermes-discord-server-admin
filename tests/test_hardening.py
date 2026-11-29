@@ -107,3 +107,17 @@ def test_round_06_mentions_deduplicated(plugin):
     r=call(plugin,"send_message",channel_id="1",content="<@2>",mention_user_ids=["2","2"],dry_run=True)
     assert r["body"]["allowed_mentions"]["users"]==["2"]
 
+
+
+
+@pytest.mark.parametrize("action,roles,field", [
+    ("list_channels",False,"guild_id"),("delete_message",False,"message_id"),
+    ("member_info",True,"user_id"),("list_messages",False,"channel_id"),
+])
+def test_round_07_null_id(plugin,action,roles,field):
+    args={"guild_id":"1","channel_id":"2","message_id":"3","user_id":"4"}
+    args[field]=None
+    with patch.object(plugin,"_discord_request") as request:
+        assert field in call(plugin,action,roles=roles,**args)["error"]
+        request.assert_not_called()
+

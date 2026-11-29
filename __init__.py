@@ -532,7 +532,7 @@ def _validate_target_ids(args: dict[str, Any]) -> None:
     for key in ("guild_id", "channel_id", "role_id", "user_id", "target_id",
                 "webhook_id", "message_id", "reply_to_message_id", "category_id",
                 "archive_category_id"):
-        if key in args and args[key] is not None and not _is_snowflake(args[key]):
+        if key in args and not (key == "category_id" and args[key] is None) and not _is_snowflake(args[key]):
             raise ValueError(f"{key} must be a Discord snowflake string.")
     if "invite_code" in args and (
         not isinstance(args["invite_code"], str)
