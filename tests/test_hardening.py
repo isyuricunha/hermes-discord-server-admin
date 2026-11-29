@@ -488,3 +488,57 @@ def test_round_27_user_agent(plugin,tmp_path):
         plugin._discord_upload_file("POST","/channels/1/messages","fixture-token",{},str(file))
         assert all(c.args[0].get_header("User-agent")==expected for c in net.call_args_list)
 
+
+
+
+_CHANNEL_DRY_RUNS = {
+    "create_category": {"guild_id":"1","name":"test"},
+    "create_channel": {"guild_id":"1","name":"test"},
+    "update_channel": {"channel_id":"1","topic":"test"},
+    "reorder_channels": {"guild_id":"1","positions":[{"id":"2","position":0}]},
+    "create_webhook": {"channel_id":"1","name":"test"},
+    "delete_webhook": {"webhook_id":"1"},
+    "archive_channel": {"channel_id":"1"},
+    "delete_channel": {"channel_id":"1"},
+    "set_channel_permission": {"channel_id":"1","target_id":"2","allow":["view_channel"]},
+    "remove_channel_permission": {"channel_id":"1","target_id":"2"},
+    "send_message": {"channel_id":"1","file_path":"not-read-in-dry-run.txt"},
+    "edit_message": {"channel_id":"1","message_id":"2","content":"test"},
+    "delete_message": {"channel_id":"1","message_id":"2"},
+    "create_thread": {"channel_id":"1","type":"text","name":"test"},
+}
+_ROLE_DRY_RUNS = {
+    "reorder_roles": {"guild_id":"1","positions":[{"id":"2","position":0}]},
+    "create_invite": {"channel_id":"1"},
+    "revoke_invite": {"invite_code":"example"},
+    "create_role": {"guild_id":"1","name":"test"},
+    "update_role": {"guild_id":"1","role_id":"2","name":"test"},
+    "delete_role": {"guild_id":"1","role_id":"2"},
+    "assign_role": {"guild_id":"1","role_id":"2","user_id":"3"},
+    "remove_role": {"guild_id":"1","role_id":"2","user_id":"3"},
+    "update_member": {"guild_id":"1","user_id":"2","nickname":"test"},
+    "kick_member": {"guild_id":"1","user_id":"2"},
+    "ban_member": {"guild_id":"1","user_id":"2"},
+}
+
+@pytest.mark.parametrize("roles,action,options",[
+    (roles, action, options)
+    for roles, group in ((False,_CHANNEL_DRY_RUNS),(True,_ROLE_DRY_RUNS))
+    for action, options in group.items()
+])
+def test_round_28_all_mutations_preview_without_network_or_file_reads(plugin,roles,action,options):
+    with patch.object(plugin,"_discord_request") as req, patch.object(plugin,"_discord_upload_file") as upload, patch.object(plugin,"_urlopen") as net:
+        result=call(plugin,action,roles=roles,dry_run=True,**options)
+        assert result["dry_run"] is True
+        assert result["method"] in {"POST","PATCH","PUT","DELETE"}
+        assert result["path"].startswith("/")
+        req.assert_not_called()
+        upload.assert_not_called()
+        net.assert_not_called()
+
+def test_round_28_mutation_matrix_covers_schema(plugin):
+    channels=set(plugin._CHANNELS_SCHEMA["parameters"]["properties"]["action"]["enum"])
+    roles=set(plugin._ROLES_MEMBERS_SCHEMA["parameters"]["properties"]["action"]["enum"])
+    assert set(_CHANNEL_DRY_RUNS) == channels-{"list_channels","list_categories","list_channel_permissions","get_channel","list_webhooks","list_messages"}
+    assert set(_ROLE_DRY_RUNS) == roles-{"list_roles","member_info","list_invites","list_audit_log"}
+
