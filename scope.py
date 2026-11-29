@@ -7,7 +7,7 @@ READ_ACTIONS = frozenset({
     "list_channels", "list_categories", "get_channel", "list_channel_permissions",
     "list_webhooks", "list_messages", "list_roles", "member_info", "list_invites",
     "list_audit_log", "inspect_permissions", "inspect_hierarchy", "inspect_capabilities",
-    "list_active_threads", "list_archived_threads", "list_thread_members", "list_forum_tags",
+    "list_active_threads", "list_archived_threads", "list_thread_members", "list_forum_tags", "list_automod_rules", "get_automod_rule",
 })
 CHANNEL_ACTIONS = frozenset({
     "get_channel", "list_channel_permissions", "update_channel", "archive_channel",
@@ -23,7 +23,8 @@ GUILD_ACTIONS = frozenset({
     "reorder_channels", "list_roles", "reorder_roles", "member_info", "create_role",
     "update_role", "delete_role", "assign_role", "remove_role", "list_invites",
     "list_audit_log", "update_member", "kick_member", "ban_member", "inspect_hierarchy",
-    "list_active_threads",
+    "list_active_threads", "list_automod_rules", "get_automod_rule",
+    "create_automod_rule", "update_automod_rule", "delete_automod_rule",
 })
 INDIRECT_ACTIONS = frozenset({"delete_webhook", "revoke_invite"})
 ACTIONS = CHANNEL_ACTIONS | GUILD_ACTIONS | INDIRECT_ACTIONS | {"inspect_permissions", "inspect_capabilities"}

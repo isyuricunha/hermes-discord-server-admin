@@ -62,6 +62,8 @@ from .thread_management import ACTIONS as THREAD_ACTIONS, execute as manage_thre
 from .forums import ACTIONS as FORUM_ACTIONS, execute as manage_forum, ForumError, ForumWriteUnconfirmed
 from .embeds import validate_embeds, embed_schema, EmbedError
 from .attachments import upload_paths, metadata as attachment_metadata, AttachmentError
+from .admin_common import AdminError, uncertain as admin_uncertain
+from .automod import ACTIONS as AUTOMOD_ACTIONS, READ as AUTOMOD_READ, execute as manage_automod
 
 logger = logging.getLogger(__name__)
 _rate_limits = RateLimits(clock=time.monotonic)
@@ -132,6 +134,11 @@ def _destructive_allowed(action: str) -> bool:
 # ---------------------------------------------------------------------------
 # HTTP
 # ---------------------------------------------------------------------------
+
+
+class AdminWriteUnconfirmed(Exception):
+    def __init__(self, status=None):
+        self.status = status
 
 
 class InputValidationError(ValueError):
@@ -1144,7 +1151,7 @@ def _inspect_permissions(args: dict[str, Any], token: str) -> str:
 _AUDITED_ROLE_ACTIONS = frozenset({
     "create_role", "update_role", "delete_role", "reorder_roles",
     "assign_role", "remove_role", "update_member", "kick_member", "ban_member",
-})
+}) | (AUTOMOD_ACTIONS - AUTOMOD_READ)
 
 
 def _roles_members_handler(args: Dict[str, Any], **kwargs: Any) -> str:
@@ -1200,7 +1207,32 @@ def _roles_members_impl(args: Dict[str, Any], **_kw: Any) -> str:
             kwargs["headers"] = {"X-Audit-Log-Reason": urllib.parse.quote(reason, safe="")}
         return tool_result(**kwargs)
 
+    def admin_request(verb, route, *body):
+        try:
+            if verb == "GET":
+                return _discord_request(verb, route, token)
+            return request(verb, route, token, *body)
+        except DiscordAPIError as exc:
+            if verb != "GET" and exc.status >= 500:
+                raise AdminWriteUnconfirmed(exc.status) from exc
+            raise
+        except (OSError, HTTPException, json.JSONDecodeError, UnicodeError) as exc:
+            if verb != "GET":
+                raise AdminWriteUnconfirmed() from exc
+            raise
+
     try:
+        if action in AUTOMOD_ACTIONS:
+            try:
+                return result(**manage_automod(action, args, admin_request))
+            except AdminWriteUnconfirmed as exc:
+                data = admin_uncertain()
+                if exc.status is not None:
+                    data["http_status"] = exc.status
+                return tool_result(**data)
+            except AdminError as exc:
+                return tool_error(str(exc))
+
         if action == "inspect_permissions":
             return _inspect_permissions(args, token)
 
@@ -1551,6 +1583,9 @@ _ROLES_MEMBERS_SCHEMA = {
         "member_info(guild_id, user_id), update_member(guild_id, user_id, nickname, "
         "timeout_minutes), kick_member(guild_id, user_id) [requires config opt-in], "
         "ban_member(guild_id, user_id) [requires config opt-in]. "
+        "AutoMod: list_automod_rules(guild_id), get_automod_rule(guild_id, rule_id), "
+        "create_automod_rule(guild_id, name, trigger_type, trigger_metadata?, automod_actions, enabled?, exempt_roles?, exempt_channels?), "
+        "update_automod_rule(guild_id, rule_id, ...), delete_automod_rule(guild_id, rule_id). "
         "For member_info use the actual guild and user snowflake IDs; do not guess or retry Unknown Member unchanged. "
         "Every mutating action accepts dry_run:true to preview without executing. Operator scope may deny actions or resources; a preview is not authorization. For complex administration or uncertain writes, load the skill discord-server-admin:administering-discord if available."
     ),
@@ -1565,11 +1600,30 @@ _ROLES_MEMBERS_SCHEMA = {
                     "assign_role", "remove_role",
                     "create_invite", "list_invites", "revoke_invite", "list_audit_log",
                     "update_member", "kick_member", "ban_member",
+                    *sorted(AUTOMOD_ACTIONS),
                 ],
             },
             "guild_id": {"type": "string"},
             "channel_id": {"type": "string"},
             "role_id": {"type": "string"},
+            "rule_id": {"type": "string"},
+            "trigger_type": {"type": "integer", "enum": [1, 3, 4, 5, 6]},
+            "event_type": {"type": "integer", "enum": [1, 2]},
+            "trigger_metadata": {"type": "object", "properties": {
+                "keyword_filter": {"type": "array", "items": {"type": "string"}},
+                "regex_patterns": {"type": "array", "items": {"type": "string"}},
+                "presets": {"type": "array", "items": {"type": "integer"}},
+                "allow_list": {"type": "array", "items": {"type": "string"}},
+                "mention_total_limit": {"type": "integer"},
+                "mention_raid_protection_enabled": {"type": "boolean"}}, "additionalProperties": False},
+            "automod_actions": {"type": "array", "items": {"type": "object", "required": ["type"],
+                "properties": {"type": {"type": "integer", "enum": [1, 2, 3, 4]},
+                    "metadata": {"type": "object", "properties": {"channel_id": {"type": "string"},
+                        "duration_seconds": {"type": "integer"}, "custom_message": {"type": ["string", "null"]}},
+                        "additionalProperties": False}}, "additionalProperties": False}},
+            "enabled": {"type": "boolean"},
+            "exempt_roles": {"type": "array", "items": {"type": "string"}},
+            "exempt_channels": {"type": "array", "items": {"type": "string"}},
             "implicit": {"type": "boolean", "description": "inspect_permissions: request implicit masking for channel permissions (default true; not applied to bot members)"},
             "user_id": {"type": "string"},
             "name": {"type": "string"},
