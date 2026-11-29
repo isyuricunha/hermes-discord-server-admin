@@ -209,6 +209,10 @@ hermes plugins update discord-server-admin
 
 Start a new session after updating Python tools. See [releases](https://github.com/isyuricunha/hermes-discord-server-admin/releases) for changes.
 
+## Rich message design
+
+The bundled [embed design guide](skills/administering-discord/references/embed-design.md) helps agents compose polished mobile-first announcements, reports and onboarding messages. It includes responsive field layouts, descriptive links, purposeful imagery, accessible status information and a pre-send review. No new runtime formatting restrictions or dependencies.
+
 ## Development
 
 See [live integration validation](docs/live-validation.md) for the controlled real-Discord checks and the opt-in read-only smoke test. Standard automated tests do not contact Discord.

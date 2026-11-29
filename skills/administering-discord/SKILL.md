@@ -1,6 +1,6 @@
 ---
 name: administering-discord
-description: Manage Discord servers, channels, roles, permissions, members, threads, forum posts, webhooks, invites, messages, AutoMod, scheduled events, security audits, server analytics, structural planning and moderation through Hermes. Use for administrative requests, permission diagnostics, server organization and recovering from Discord API errors.
+description: Manage Discord servers, channels, roles, permissions, members, threads, forum posts, webhooks, invites, messages, AutoMod, scheduled events, security audits, server analytics, structural planning and moderation through Hermes. Use for administration, permission diagnostics, server organization, composing or redesigning Discord embeds, announcements, release notes, welcome messages, status cards, and API error recovery.
 ---
 
 # Administering Discord
@@ -20,6 +20,10 @@ Use the Discord tools already available in the session. The bot's existing Disco
 2. For a clear, authorized routine action, execute directly. A preview is useful when requested, for ambiguous changes, or for bulk and high-impact work. Avoid mandatory preflight chains for ordinary messages, role assignments or channel edits.
 3. Use `dry_run: true` for previews; an offline preview does not verify live authorization. Sensitive registered operations follow the native Hermes approval policy and may open the native approval prompt. Wait for the result. Use approval_outcome to distinguish denial, timeout, failed delivery or unavailable approval; do not attribute an undelivered or unanswered request to the user. Respect retry_safe: false and never change configuration or use another tool to circumvent a refusal.
 4. Verify important outcomes with returned IDs or targeted reads; report what succeeded, what failed, and any partial results.
+
+## Design rich messages
+
+For a new or substantially redesigned Discord embed, announcement, release note, welcome message or status card, read [references/embed-design.md](references/embed-design.md) before composing. Design for mobile first, using the actual server/project identity and audience. Lead with a concise headline and useful outcome; group short facts in inline fields and related actions in a descriptive link group. Use a purposeful main image when available, not a tiny cover thumbnail. Preserve important facts and explicit user requirements. Review hierarchy, readability, links, accessibility and the writable schema before sending. Do not dump a README or raw URL list into an embed. For small edits preserve the existing layout and unrelated content. This review does not require extra API calls or approval for ordinary posts.
 
 ## Recreate a channel
 

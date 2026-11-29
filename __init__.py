@@ -1772,7 +1772,7 @@ _CHANNELS_SCHEMA = {
         "list_messages(channel_id, limit?, before?, after?, around?) [read channel history, including author IDs]. "
         "Server structure: export_server_structure(guild_id), plan_server_structure(guild_id, desired_structure), apply_server_structure(guild_id, desired_structure, plan_id) [apply reviewed plan; no deletion]. "
         "For member_info use the actual guild and user snowflake IDs; do not guess or retry Unknown Member unchanged. "
-        "Sensitive registered tool calls use the native Hermes approval gate unless a destructive action is explicitly preauthorized. Every mutating action accepts dry_run:true to preview without executing. Operator scope may deny actions or resources; a preview is not authorization. For complex administration or uncertain writes, load the skill discord-server-admin:administering-discord if available."
+        "Sensitive registered tool calls use the native Hermes approval gate unless a destructive action is explicitly preauthorized. Every mutating action accepts dry_run:true to preview without executing. Operator scope may deny actions or resources; a preview is not authorization. For new or redesigned embeds, announcements or rich posts, load discord-server-admin:administering-discord and its embed-design reference before composing. Prefer concise mobile-first copy, inline facts, labeled links and a useful main image. Load the skill also for complex administration or uncertain writes."
     ),
     "parameters": {
         "type": "object",
@@ -2023,5 +2023,5 @@ def register(ctx: Any) -> None:
         register_skill(
             "administering-discord",
             Path(__file__).parent / "skills" / "administering-discord" / "SKILL.md",
-            "Administer Discord servers, roles, channels, messages, threads and moderation efficiently.",
+            "Administer Discord servers, roles, channels, threads and moderation; compose and redesign polished embeds, announcements, release notes and rich messages.",
         )

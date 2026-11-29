@@ -95,13 +95,16 @@ def embed_schema():
         if required:result["required"]=list(required)
         return result
     def string(n):return {"type":"string","maxLength":n}
-    field=obj({"name":string(256),"value":string(1024),"inline":{"type":"boolean"}},("name","value"))
+    field=obj({"name":{**string(256),"description":"Short plain-text label."},
+               "value":{**string(1024),"description":"Concise text; descriptive Markdown links belong here, not in field names."},
+               "inline":{"type":"boolean","description":"True for compact related facts; narrow clients may stack them."}},("name","value"))
     image=obj({"url":{"type":"string","description":"HTTP(S) URL or attachment://filename for an image uploaded by send_message"}},("url",))
-    return {"type":"array","maxItems":10,"description":"Rich embeds for send_message, edit_message or create_thread; combined text max 6000 characters. On edit, omit to preserve or pass [] to remove embeds.",
+    return {"type":"array","maxItems":10,"description":"Rich embeds for send_message, edit_message or create_thread. Follow the administering-discord embed-design reference: mobile-first hierarchy, concise text, inline facts, labeled links and purposeful media. Combined text max 6000 characters. On edit, omit to preserve or pass [] to remove embeds.",
             "items":obj({"title":string(256),"description":string(4096),"url":url,
                          "color":{"type":"integer","minimum":0,"maximum":0xFFFFFF},
                          "timestamp":{"type":"string","description":"ISO 8601 with timezone"},
                          "fields":{"type":"array","maxItems":25,"items":field},
-                         "image":image,"thumbnail":image,
+                         "image":{**image,"description":"Large main visual below the text, for relevant artwork, screenshots or evidence."},
+                         "thumbnail":{**image,"description":"Small visual beside the text; best for a recognizable logo/avatar."},
                          "footer":obj({"text":string(2048),"icon_url":url},("text",)),
                          "author":obj({"name":string(256),"url":url,"icon_url":url},("name",))})}

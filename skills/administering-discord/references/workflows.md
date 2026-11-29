@@ -10,7 +10,7 @@ Use `action: list_messages` with a bounded limit and at most one pagination curs
 
 ## Compose a rich message
 
-Use the optional `embeds` array on send, edit or thread creation for structured announcements, status reports and other rich messages. Prefer one concise embed with a clear title, short description, meaningful fields and an RGB integer color. Avoid unnecessary repeated URLs and respect the 6000-character combined budget. Use public HTTP(S) image URLs or explicitly intended local image attachments only when appropriate; never include credentials or private links. For edits, omit embeds to preserve them or explicitly pass an empty array to remove them. Do not overwrite existing text when only changing embeds.
+Use the optional `embeds` array on send, edit or thread creation. For new or redesigned rich messages, read [Embed design](embed-design.md) for composition, responsive fields, media, link handling and pre-send quality checks. Respect the combined 6000-character budget. For edits, omit embeds to preserve them or explicitly pass an empty array to remove them. Do not overwrite unrelated text or attachments when only changing embeds.
 
 ## Create a thread or forum post
 
