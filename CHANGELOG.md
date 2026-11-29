@@ -2,6 +2,112 @@
 
 <!-- version list -->
 
+## v1.4.0 (2026-11-29)
+
+### Bug Fixes
+
+- **channels**: Preserve the larger stage-channel capacity
+  ([`63cb5ae`](https://github.com/isyuricunha/hermes-discord-server-admin/commit/63cb5ae7583e2b3b15b1d852e4b4d28dcc472806))
+
+- **channels**: Preview archive operations without HTTP requests
+  ([`c745243`](https://github.com/isyuricunha/hermes-discord-server-admin/commit/c745243704f5e036a9e69de0700cac5c1b6b28b3))
+
+- **http**: Identify the client using Discord user-agent format
+  ([`f3ff7d7`](https://github.com/isyuricunha/hermes-discord-server-admin/commit/f3ff7d7b72f0dfa0fe45777e11b53938f4ccc0e0))
+
+- **http**: Respect retry-after without premature requests
+  ([`6c04864`](https://github.com/isyuricunha/hermes-discord-server-admin/commit/6c04864e03dd0ba6452eea1a4d3f85bf3fff8338))
+
+- **messages**: Report unconfirmed writes instead of false success
+  ([`79c73cd`](https://github.com/isyuricunha/hermes-discord-server-admin/commit/79c73cd0748fcb15b4c98d3e425f1a7209ba7358))
+
+- **messages**: Suppress accidental pings on edits and replies
+  ([`81affa9`](https://github.com/isyuricunha/hermes-discord-server-admin/commit/81affa97b11187161dfe98b57f13f54529b199bd))
+
+- **messages**: Validate explicit mention allowlists
+  ([`edf5e40`](https://github.com/isyuricunha/hermes-discord-server-admin/commit/edf5e4015c533d4022e323137502c0ec536fe649))
+
+- **ordering**: Validate bulk position entries before submission
+  ([`7eed8d6`](https://github.com/isyuricunha/hermes-discord-server-admin/commit/7eed8d63e76d92c43c54aab71eb2362917ad035a))
+
+- **permissions**: Reject invalid grants and support explicit clearing
+  ([`c536c79`](https://github.com/isyuricunha/hermes-discord-server-admin/commit/c536c79e44fccf91559ecc12a8615b0e31ff4347))
+
+- **roles**: Reject invalid colors instead of silently ignoring them
+  ([`693ad53`](https://github.com/isyuricunha/hermes-discord-server-admin/commit/693ad534c1c702a7b1d2b34fd640386acd9ce08a))
+
+- **security**: Distinguish local validation from external exceptions
+  ([`fb7a9b6`](https://github.com/isyuricunha/hermes-discord-server-admin/commit/fb7a9b603df090cfe52acea47582beeb24799ded))
+
+- **security**: Refuse authenticated HTTP redirects
+  ([`ca7e0bf`](https://github.com/isyuricunha/hermes-discord-server-admin/commit/ca7e0bf0a71f5930785f2b48933a81b59980019e))
+
+- **security**: Reject malformed Discord resource identifiers
+  ([`6ebb75f`](https://github.com/isyuricunha/hermes-discord-server-admin/commit/6ebb75f2b58c3bcdbc6c5d9e08cf001b51ef2de4))
+
+- **security**: Return safe Discord error diagnostics
+  ([`c53d20a`](https://github.com/isyuricunha/hermes-discord-server-admin/commit/c53d20adac565582a7b9abc9168e2bcbe010e0e1))
+
+- **uploads**: Bound file reads and protect multipart headers
+  ([`4033b02`](https://github.com/isyuricunha/hermes-discord-server-admin/commit/4033b023da8f8629e0bf130501c3002d738be05e))
+
+- **validation**: Enforce Discord numeric and boolean bounds
+  ([`4c9828d`](https://github.com/isyuricunha/hermes-discord-server-admin/commit/4c9828db68639b9ed729329f7c0761e15b276221))
+
+- **validation**: Preserve message formatting and reject invalid text fields
+  ([`2cc1af1`](https://github.com/isyuricunha/hermes-discord-server-admin/commit/2cc1af1604be900c28ee6839f37d178915674b06))
+
+- **validation**: Reject null resource IDs except category removal
+  ([`e17e1bf`](https://github.com/isyuricunha/hermes-discord-server-admin/commit/e17e1bfb03ac9e497b4cd7b95cfe4134caa0adb6))
+
+- **validation**: Require boolean dry-run values
+  ([`f5a476b`](https://github.com/isyuricunha/hermes-discord-server-admin/commit/f5a476b90ecf8a2641965f86fc4bfc4743058550))
+
+### Code Style
+
+- **tests**: Normalize trailing newline
+  ([`772d174`](https://github.com/isyuricunha/hermes-discord-server-admin/commit/772d17434bd0f830e1733c1fad4d7b0281ada26e))
+
+### Documentation
+
+- Synchronize Discord contracts and security guidance
+  ([`bab5614`](https://github.com/isyuricunha/hermes-discord-server-admin/commit/bab561422e5bf2cf6f118eb32238496836f0ff25))
+
+- **readme**: Improve onboarding and separate tool reference
+  ([`a773a75`](https://github.com/isyuricunha/hermes-discord-server-admin/commit/a773a75afdfa6712661a3aba0137594ab0084139))
+
+### Features
+
+- **audit**: Send reasons for role and member mutations
+  ([`da9e5ed`](https://github.com/isyuricunha/hermes-discord-server-admin/commit/da9e5edde21e040cd453a43afbe53e406a7f08f2))
+
+- **members**: Support clearing nicknames explicitly
+  ([`3c09988`](https://github.com/isyuricunha/hermes-discord-server-admin/commit/3c09988339daf4b2c247a4311c32db90843e074f))
+
+- **messages**: Expose author IDs and edit timestamps
+  ([`deedf1e`](https://github.com/isyuricunha/hermes-discord-server-admin/commit/deedf1ec25f73b54732d99f7235af4cf6bd2285c))
+
+- **messages**: Support bounded history pagination
+  ([`6c62a98`](https://github.com/isyuricunha/hermes-discord-server-admin/commit/6c62a98f55a31b78ca3aa9f50cd5320e9379e086))
+
+- **messages**: Support Discord nonce deduplication
+  ([`421d8dc`](https://github.com/isyuricunha/hermes-discord-server-admin/commit/421d8dc4c2fc4fb970e79e2906270258d45db8db))
+
+- **permissions**: Recognize thread and moderation permission names
+  ([`1b96a6c`](https://github.com/isyuricunha/hermes-discord-server-admin/commit/1b96a6c7bb14bb083135b96eb8fcf4fce91052f3))
+
+- **security**: Allow operators to restrict attachment directories
+  ([`bb08fac`](https://github.com/isyuricunha/hermes-discord-server-admin/commit/bb08fac8c814ab67d7f1856b17c62e798e435246))
+
+- **threads**: Configure inactivity and slowmode on creation
+  ([`5bcf6c6`](https://github.com/isyuricunha/hermes-discord-server-admin/commit/5bcf6c61d1920f41bfb292b2a7bc7221ff068c8c))
+
+### Testing
+
+- **dry-run**: Cover every mutating action without network access
+  ([`02a01a9`](https://github.com/isyuricunha/hermes-discord-server-admin/commit/02a01a9d5e420b3599ea6284ebe18e4bb0fdd14c))
+
+
 ## v1.3.0 (2026-11-28)
 
 ### Continuous Integration
