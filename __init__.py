@@ -654,13 +654,24 @@ def _channels_handler(args: Dict[str, Any], **_kw: Any) -> str:
 
         if action == "archive_channel":
             prefix = args.get("prefix", "archive-")
+            if not isinstance(prefix, str) or not prefix or len(prefix) >= 100:
+                return tool_error("prefix must be a non-empty string shorter than 100 characters.")
+            if args.get("dry_run"):
+                body = {}
+                if args.get("archive_category_id"):
+                    body["parent_id"] = args["archive_category_id"]
+                return tool_result(
+                    dry_run=True, method="PATCH", path=f"/channels/{args['channel_id']}",
+                    body=body, name_prefix=prefix, requires_current_name=True,
+                    note="The existing channel name must be read before the final name can be determined.",
+                )
             current = _discord_request("GET", f"/channels/{args['channel_id']}", token)
             new_name = current["name"] if current["name"].startswith(prefix) else f"{prefix}{current['name']}"
+            if len(new_name) > 100:
+                return tool_error("The archived channel name exceeds 100 characters.")
             body = {"name": new_name}
             if args.get("archive_category_id"):
                 body["parent_id"] = args["archive_category_id"]
-            if args.get("dry_run"):
-                return tool_result(dry_run=True, method="PATCH", path=f"/channels/{args['channel_id']}", body=body, note="non-destructive: renamed + optionally moved, not deleted")
             ch = _discord_request("PATCH", f"/channels/{args['channel_id']}", token, body)
             return tool_result(success=True, archived=_channel_summary(ch))
 

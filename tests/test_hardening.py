@@ -49,3 +49,15 @@ def test_round_02_strict_dry_run(plugin, roles, action, options, bad):
         assert "dry_run" in call(plugin,action,roles=roles,dry_run=bad,**options)["error"]
         request.assert_not_called()
 
+
+
+
+def test_round_03_archive_preview_is_offline(plugin):
+    with patch.object(plugin, "_discord_request") as request:
+        result = call(plugin,"archive_channel",channel_id="1",archive_category_id="2",dry_run=True)
+        assert result["dry_run"] is True
+        assert result["requires_current_name"] is True
+        assert result["name_prefix"] == "archive-"
+        assert result["body"] == {"parent_id":"2"}
+        request.assert_not_called()
+

@@ -53,6 +53,8 @@ for previewing a bulk reorganization (or a destructive action) before
 committing, and works even when the action isn't opted into yet (see
 Security).
 
+For `archive_channel`, the dry run reports the prefix and destination without reading the current channel name. The final name is resolved only during execution.
+
 ## Create a thread
 
 Call `get_channel` with the parent channel ID. Pass the reported parent

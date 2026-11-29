@@ -59,7 +59,7 @@ You can give Hermes ordinary instructions in Discord. Specify the target server 
 
 > Preview creating a text channel named community-help. Use dry run and show the planned request. Do not create the channel yet.
 
-Every mutating action supports `dry_run: true`, which previews the planned request without contacting Discord. The preview does not verify live permissions.
+Every mutating action supports `dry_run: true`, which previews the planned request without contacting Discord. The preview does not verify live permissions. For channel archiving, it reports the requested prefix and destination; the final name depends on the current channel name.
 
 ### Publish a forum post
 
