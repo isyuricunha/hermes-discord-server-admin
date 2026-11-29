@@ -985,7 +985,7 @@ def _roles_members_handler(args: Dict[str, Any], **_kw: Any) -> str:
 
         if action == "update_member":
             body = {}
-            if args.get("nickname") is not None:
+            if "nickname" in args:
                 body["nick"] = args["nickname"]
             if args.get("timeout_minutes") is not None:
                 minutes = float(args["timeout_minutes"])
@@ -1200,7 +1200,7 @@ _ROLES_MEMBERS_SCHEMA = {
             "temporary": {"type": "boolean"},
             "invite_code": {"type": "string"},
             "limit": {"type": "integer", "description": "Audit log entries to return, max 100"},
-            "nickname": {"type": "string"},
+            "nickname": {"type": ["string", "null"], "description": "Set a nickname; null clears it"},
             "timeout_minutes": {"type": "number", "description": "0 clears an existing timeout"},
             "reason": {"type": "string"},
             "delete_message_seconds": {"type": "integer"},

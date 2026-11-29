@@ -218,3 +218,10 @@ def test_round_13_preserve_formatting(plugin):
         r=call(plugin,action,channel_id="1",message_id="2",content="  code\n  ",dry_run=True)
         assert r["body"]["content"]=="  code\n  "
 
+
+
+
+def test_round_14_clear_nickname(plugin):
+    r=call(plugin,"update_member",roles=True,guild_id="1",user_id="2",nickname=None,dry_run=True)
+    assert r["body"]=={"nick":None}
+

@@ -44,7 +44,7 @@ Both tools accept an `action` and the arguments for that action. All Discord IDs
 | `list_invites(guild_id)` / `revoke_invite(invite_code)` | Read / revoke invites |
 | `list_audit_log(guild_id, limit?)` | Read-only: recent server changes |
 | `member_info(guild_id, user_id)` | Read a member's roles/nickname/timeout state |
-| `update_member(guild_id, user_id, nickname?, timeout_minutes?)` | Rename or timeout a member (`timeout_minutes: 0` clears an existing timeout) |
+| `update_member(guild_id, user_id, nickname?, timeout_minutes?)` | Rename or timeout a member (`nickname: null` clears the nickname; `timeout_minutes: 0` clears an existing timeout) |
 | `kick_member(guild_id, user_id)` | **Requires config opt-in** |
 | `ban_member(guild_id, user_id, delete_message_seconds?)` | **Requires config opt-in** |
 
