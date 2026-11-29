@@ -55,6 +55,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from http.client import HTTPException
+from pathlib import Path
 from typing import Any, Dict, List, Optional, TypeGuard
 
 logger = logging.getLogger(__name__)
@@ -259,6 +260,26 @@ def _discord_request(
     return _execute_request(req, retried=_retried)
 
 
+def _resolve_upload_path(file_path: str) -> str:
+    """Apply an optional operator-owned restriction to local attachments."""
+    config = _load_config()
+    if "upload_roots" not in config:
+        return file_path
+    roots = config["upload_roots"]
+    if not isinstance(roots, list) or not all(isinstance(root, str) and root.strip() for root in roots):
+        raise InputValidationError("upload_roots must be a list of directory paths.")
+    try:
+        target = Path(file_path).resolve(strict=True)
+        allowed = [Path(root).expanduser().resolve(strict=True) for root in roots]
+    except (OSError, RuntimeError, ValueError):
+        raise InputValidationError("Attachment or configured upload root cannot be resolved.") from None
+    if not all(root.is_dir() for root in allowed):
+        raise InputValidationError("upload_roots entries must be existing directories.")
+    if not any(target.is_relative_to(root) for root in allowed):
+        raise InputValidationError("Attachment is outside the configured upload_roots.")
+    return str(target)
+
+
 def _discord_upload_file(
     method: str,
     path: str,
@@ -271,8 +292,9 @@ def _discord_upload_file(
     filename = os.path.basename(file_path)
     if not filename or any(ord(char) < 32 or ord(char) == 127 for char in filename):
         raise InputValidationError("Attachment filename contains invalid control characters.")
+    resolved_path = _resolve_upload_path(file_path)
     flags = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0)
-    fd = os.open(file_path, flags)
+    fd = os.open(resolved_path, flags)
     with os.fdopen(fd, "rb") as fh:
         metadata = os.fstat(fh.fileno())
         if not stat.S_ISREG(metadata.st_mode):

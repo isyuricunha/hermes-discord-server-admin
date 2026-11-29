@@ -89,6 +89,17 @@ discord_server_admin:
 
 Only add an action name if you intend to allow it. Valid entries are `delete_channel`, `delete_role`, `kick_member`, and `ban_member`. Other mutating actions are not covered by this opt-in list.
 
+Optionally restrict attachments to operator-controlled directories with `discord_server_admin.upload_roots`:
+
+```yaml
+discord_server_admin:
+  destructive_actions: []
+  upload_roots:
+    - ~/discord-attachments
+```
+
+Create the directory before uploading. When the key is absent, existing attachment behavior is unchanged. An empty list disables all uploads. A configured path is resolved before use, including symbolic links; a file outside the allowed directories is rejected. Do not allow directories containing credentials or writable by untrusted processes. This is an attachment policy, not a filesystem sandbox.
+
 ## Security
 
 - Grant the bot only the Discord permissions it needs. Its actual permissions and role hierarchy still determine which operations Discord accepts.

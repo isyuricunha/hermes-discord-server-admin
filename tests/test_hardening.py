@@ -429,3 +429,46 @@ def test_round_25_message_identity(plugin):
         assert entry["edited_timestamp"]==message["edited_timestamp"]
         assert entry["author"]=="helper"
 
+
+
+
+def test_round_26_upload_roots_allow_only_configured_paths(plugin,tmp_path,monkeypatch):
+    root=tmp_path/"allowed"
+    root.mkdir()
+    inside=root/"report.txt"
+    inside.write_text("report")
+    outside=tmp_path/"outside.txt"
+    outside.write_text("private")
+    monkeypatch.setattr(plugin,"_load_config",lambda:{"upload_roots":[str(root)]})
+    with patch.object(plugin,"_urlopen",return_value=Response(b'{"id":"2"}')) as net:
+        assert plugin._discord_upload_file("POST","/channels/1/messages","fixture-token",{},str(inside))["id"]=="2"
+        with pytest.raises(ValueError,match="upload_roots"):
+            plugin._discord_upload_file("POST","/channels/1/messages","fixture-token",{},str(outside))
+        net.assert_called_once()
+
+def test_round_26_symlink_outside_allowed_directory(plugin,tmp_path,monkeypatch):
+    root=tmp_path/"allowed"
+    root.mkdir()
+    outside=tmp_path/"outside.txt"
+    outside.write_text("private")
+    link=root/"link.txt"
+    try:
+        link.symlink_to(outside)
+    except OSError:
+        pytest.skip("symbolic links unavailable")
+    monkeypatch.setattr(plugin,"_load_config",lambda:{"upload_roots":[str(root)]})
+    with patch.object(plugin,"_urlopen") as net:
+        with pytest.raises(ValueError,match="upload_roots"):
+            plugin._discord_upload_file("POST","/channels/1/messages","fixture-token",{},str(link))
+        net.assert_not_called()
+
+@pytest.mark.parametrize("roots",[[],None,"/tmp",[42]])
+def test_round_26_invalid_or_empty_roots_deny_upload(plugin,tmp_path,monkeypatch,roots):
+    file=tmp_path/"report.txt"
+    file.write_text("report")
+    monkeypatch.setattr(plugin,"_load_config",lambda:{"upload_roots":roots})
+    with patch.object(plugin,"_urlopen") as net:
+        with pytest.raises(ValueError,match="upload_roots"):
+            plugin._discord_upload_file("POST","/channels/1/messages","fixture-token",{},str(file))
+        net.assert_not_called()
+
