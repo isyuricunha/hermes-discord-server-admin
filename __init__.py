@@ -51,10 +51,11 @@ import urllib.parse
 import urllib.request
 from http.client import HTTPException
 from pathlib import Path
-from typing import Any, Dict, List, Optional, TypeGuard
+from typing import Any, Dict, List, Optional
 
 from .rate_limits import RateLimits
 from .permissions import PERMISSION_BITS, decode_permissions
+from .scope import ACTIONS as SCOPED_ACTIONS, READ_ACTIONS, Scope, ScopeError, is_snowflake as _is_snowflake
 
 logger = logging.getLogger(__name__)
 _rate_limits = RateLimits(clock=time.monotonic)
@@ -94,16 +95,16 @@ _REQUIRE_THREAD_TAG = 1 << 4
 
 
 def _load_config() -> Dict[str, Any]:
-    """Read ``discord_server_admin`` from config.yaml. Never raises."""
-    try:
-        from hermes_cli.config import load_config
+    """Read operator configuration; never silently discard invalid policies."""
+    from hermes_cli.config import load_config
 
-        cfg = load_config()
-        section = cfg.get("discord_server_admin") if isinstance(cfg, dict) else None
-        return section if isinstance(section, dict) else {}
-    except Exception as exc:
-        logger.debug("discord-server-admin: could not load config: %s", exc)
-        return {}
+    cfg = load_config()
+    if not isinstance(cfg, dict):
+        raise InputValidationError("Invalid Hermes configuration.")
+    section = cfg.get("discord_server_admin", {})
+    if not isinstance(section, dict):
+        raise InputValidationError("Invalid discord_server_admin configuration.")
+    return section
 
 
 def _get_bot_token() -> Optional[str]:
@@ -442,17 +443,6 @@ def _role_summary(role: Dict[str, Any]) -> Dict[str, Any]:
 # ---------------------------------------------------------------------------
 
 
-def _is_snowflake(value: Any) -> TypeGuard[str]:
-    return (
-        isinstance(value, str)
-        and 1 <= len(value) <= 20
-        and value.isascii()
-        and value.isdecimal()
-        and value[0] != "0"
-        and int(value) < 1 << 64
-    )
-
-
 def _read_guild_channel(channel_id: str, token: str) -> dict[str, Any]:
     channel = _discord_request("GET", f"/channels/{channel_id}", token)
     if (
@@ -689,7 +679,44 @@ def _message_receipt(msg: Any, channel_id: str, expected_id: str | None = None) 
     return tool_result(success=True, message_id=msg["id"], channel_id=channel_id)
 
 
-def _channels_handler(args: Dict[str, Any], **_kw: Any) -> str:
+def _scoped_handler(handler, schema, args: Dict[str, Any], **kwargs: Any) -> str:
+    if not isinstance(args, dict):
+        return handler(args, **kwargs)
+    action = str(args.get("action") or "").strip()
+    if action not in schema["parameters"]["properties"]["action"]["enum"] or action not in SCOPED_ACTIONS:
+        return tool_error(f"Unknown {schema['name']} action: {action}")
+    try:
+        _validate_target_ids(args)
+        _validate_common_fields(args)
+        if "dry_run" in args and type(args["dry_run"]) is not bool:
+            raise InputValidationError("dry_run must be a boolean.")
+        credential = _get_bot_token()
+        if not credential:
+            return handler(args, **kwargs)
+        policy = Scope(_load_config())
+        verified = policy.authorize(action, args,
+            lambda method, path: _discord_request(method, path, credential))
+    except (ScopeError, InputValidationError) as exc:
+        return tool_error(str(exc))
+    except DiscordAPIError as exc:
+        return _public_api_error(action, exc)
+    except Exception:
+        return tool_error("Could not verify administrative scope; request denied.")
+    response = handler(args, **kwargs)
+    if not verified and args.get("dry_run") is True and action not in READ_ACTIONS:
+        data = json.loads(response)
+        if data.get("dry_run") is True:
+            data["scope_verified"] = False
+            data["scope_note"] = "Resource ownership must be verified at execution."
+            return json.dumps(data)
+    return response
+
+
+def _channels_handler(args: Dict[str, Any], **kwargs: Any) -> str:
+    return _scoped_handler(_channels_impl, _CHANNELS_SCHEMA, args, **kwargs)
+
+
+def _channels_impl(args: Dict[str, Any], **_kw: Any) -> str:
     if not isinstance(args, dict):
         return tool_error("Arguments must be an object.")
     action = str(args.get("action") or "").strip()
@@ -1028,7 +1055,11 @@ _AUDITED_ROLE_ACTIONS = frozenset({
 })
 
 
-def _roles_members_handler(args: Dict[str, Any], **_kw: Any) -> str:
+def _roles_members_handler(args: Dict[str, Any], **kwargs: Any) -> str:
+    return _scoped_handler(_roles_members_impl, _ROLES_MEMBERS_SCHEMA, args, **kwargs)
+
+
+def _roles_members_impl(args: Dict[str, Any], **_kw: Any) -> str:
     if not isinstance(args, dict):
         return tool_error("Arguments must be an object.")
     action = str(args.get("action") or "").strip()
@@ -1283,7 +1314,7 @@ _CHANNELS_SCHEMA = {
         "delete_message(channel_id, message_id), "
         "list_messages(channel_id, limit?, before?, after?, around?) [read channel history, including author IDs]. "
         "For member_info use the actual guild and user snowflake IDs; do not guess or retry Unknown Member unchanged. "
-        "Every mutating action accepts dry_run:true to preview without executing."
+        "Every mutating action accepts dry_run:true to preview without executing. Operator scope may deny actions or resources; a preview is not authorization."
     ),
     "parameters": {
         "type": "object",
@@ -1366,7 +1397,7 @@ _ROLES_MEMBERS_SCHEMA = {
         "timeout_minutes), kick_member(guild_id, user_id) [requires config opt-in], "
         "ban_member(guild_id, user_id) [requires config opt-in]. "
         "For member_info use the actual guild and user snowflake IDs; do not guess or retry Unknown Member unchanged. "
-        "Every mutating action accepts dry_run:true to preview without executing."
+        "Every mutating action accepts dry_run:true to preview without executing. Operator scope may deny actions or resources; a preview is not authorization."
     ),
     "parameters": {
         "type": "object",

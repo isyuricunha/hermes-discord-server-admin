@@ -100,6 +100,25 @@ discord_server_admin:
 
 Create the directory before uploading. When the key is absent, existing attachment behavior is unchanged. An empty list disables all uploads. A configured path is resolved before use, including symbolic links; a file outside the allowed directories is rejected. Do not allow directories containing credentials or writable by untrusted processes. This is an attachment policy, not a filesystem sandbox.
 
+### Administrative scope
+
+Restrict the plugin to selected actions, guilds, or individual channels. For example, a read-only message history tool for one channel:
+
+```yaml
+discord_server_admin:
+  destructive_actions: []
+  scope:
+    allowed_actions:
+      - list_messages
+      - get_channel
+    allowed_guild_ids:
+      - "123456789012345678"
+    allowed_channel_ids:
+      - "234567890123456789"
+```
+
+Replace the example IDs with your own Discord snowflakes. Each allowlist is optional; omitted lists impose no additional restriction, while an empty list denies access. Lists are intersected, not combined. The plugin verifies actual resource ownership before scoped execution. See [scope policy](docs/scope.md) for conservative channel-level restrictions and interaction with native Hermes tools.
+
 ## Security
 
 - Grant the bot only the Discord permissions it needs. Its actual permissions and role hierarchy still determine which operations Discord accepts.

@@ -31,6 +31,14 @@ prompt-injection surface). This plugin defends against:
 - **Blind execution of a destructive or bulk change.** Every mutating
   action accepts `dry_run: true` to preview the planned method, path and body without an HTTP request. Archive previews report the prefix and destination because the existing channel name must be read during execution.
 
+## Administrative scope
+
+Operators can restrict the two plugin tools using action, guild and channel allowlists. Discord resource ownership is checked before scoped operations, including indirect webhook and invite targets. A malformed scope or a raised configuration-loading error denies the request. Offline previews never substitute for verification at execution time.
+
+Channel-level scopes deliberately deny guild-wide operations, category mutations, channel deletion, permission-overwrite mutations, channel reordering, and thread creation, since these can affect other resources. See [the scope policy](docs/scope.md) for the exact contract.
+
+This is a plugin-level restriction, not a global Discord or Hermes sandbox. Native tools, other plugins, direct API clients and previously issued credentials are outside its enforcement boundary. Configure those separately. Resource ownership is verified before execution, not atomically with the Discord mutation; concurrent changes in Discord can affect the result.
+
 ## Additional safeguards
 
 The HTTP client refuses authenticated redirects and avoids exposing raw API error bodies. Discord IDs and operation inputs are checked before HTTP requests. Attachment reads are bounded, and operators can restrict attachments with `discord_server_admin.upload_roots`. The default attachment behavior remains unrestricted for compatibility.

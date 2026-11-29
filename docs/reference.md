@@ -114,6 +114,7 @@ Named grants accept the current Discord API v10 permission flags (see [permissio
 | Concern | Handling |
 |---|---|
 | Credential | `DISCORD_BOT_TOKEN` (env) only; never accepted from a tool call. |
+| Administrative scope | Optional operator-controlled action, guild and channel allowlists. See [scope policy](scope.md). |
 | Destructive actions | `delete_channel`, `delete_role`, `kick_member`, `ban_member` are **deny-by-default**. Only run when explicitly named in `discord_server_admin.destructive_actions` (list or comma-separated string) in `config.yaml`. |
 | Preview before committing | Every mutating action supports `dry_run: true`; including the four gated ones, since a dry run makes no real API call and is safe to preview before deciding to enable it. |
 | Permission grants | Validated against a fixed name→bit map by default; a raw bitfield override is accepted but logged distinctly (`raw_permissions`/`raw_allow`/`raw_deny`), so a reviewer scanning logs can spot when one was used. |
