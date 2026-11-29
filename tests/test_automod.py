@@ -92,3 +92,31 @@ def test_scope_channel_policy_denies_automod(plugin):
     with patch.object(plugin,"_load_config",return_value={"scope":{"allowed_channel_ids":["2"]}}),patch.object(plugin,"_discord_request") as req:
         assert "error" in call(plugin,"list_automod_rules")
         req.assert_not_called()
+
+
+@pytest.mark.parametrize("field,value",[
+    ("trigger_metadata",{"keyword_filter":["other"]}),
+    ("actions",[{"type":2,"metadata":{"channel_id":"9"}}]),
+    ("exempt_roles",["9"]),
+])
+def test_rule_receipt_confirms_explicit_nested_fields(plugin,field,value):
+    with patch.object(plugin,"_discord_request",return_value=rule(**{field:value})):
+        r=call(plugin,"create_automod_rule",name="filter",trigger_type=1,
+               trigger_metadata={"keyword_filter":["spam"]},automod_actions=[{"type":1}],
+               exempt_roles=[])
+    assert r["retry_safe"] is False and "success" not in r
+
+
+def test_rule_receipt_accepts_discord_default_metadata(plugin):
+    response=rule(actions=[{"type":1,"metadata":{"custom_message":None}}],
+                  trigger_metadata={"keyword_filter":["spam"],"regex_patterns":[]})
+    with patch.object(plugin,"_discord_request",return_value=response):
+        assert call(plugin,"create_automod_rule",name="filter",trigger_type=1,
+                    trigger_metadata={"keyword_filter":["spam"]},automod_actions=[{"type":1}])["success"]
+
+
+def test_automod_uncertain_patch_preserves_retry_guidance(plugin):
+    with patch.object(plugin,"_discord_request",side_effect=[rule(),plugin.DiscordAPIError(502,"private")]):
+        r=call(plugin,"update_automod_rule",rule_id="2",enabled=True)
+    assert r["retry_safe"] is False and r["http_status"]==502
+    assert "private" not in json.dumps(r)

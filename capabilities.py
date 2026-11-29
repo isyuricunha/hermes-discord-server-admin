@@ -19,6 +19,10 @@ _GUILD_CHECKS = {
     "ban_members": ("ban_members",),
     "moderate_members": ("moderate_members",),
     "view_audit_log": ("view_audit_log",),
+    "manage_automod": ("manage_guild",),
+    "automod_timeout": ("manage_guild", "moderate_members"),
+    "create_external_event": ("create_events",),
+    "manage_other_external_events": ("manage_events",),
 }
 _THREAD_TYPES = frozenset({10, 11, 12})
 _MESSAGE_TYPES = frozenset({0, 2, 5, 10, 11, 12, 13})
@@ -54,7 +58,12 @@ def _channel_checks(kind):
             "attach_files": send + ("attach_files",),
             "embed_links": send + ("embed_links",),
             "manage_messages": access + ("manage_messages",),
+            "add_new_reaction": access + ("read_message_history", "add_reactions"),
         })
+    if kind == 2:
+        checks["create_voice_event"] = ("view_channel", "connect", "create_events")
+    if kind == 13:
+        checks["create_stage_event"] = ("create_events", "manage_channels", "mute_members", "move_members")
     if kind in (0, 5):
         checks["create_public_thread"] = access + ("create_public_threads",)
     if kind in (15, 16):

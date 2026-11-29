@@ -20,9 +20,9 @@ Security model
 - The credential lives only in ``DISCORD_BOT_TOKEN`` (env). Never
   accepted from a tool call.
 - **Destructive actions are deny-by-default.** ``delete_channel``,
-  ``delete_role``, ``kick_member``, and ``ban_member`` only run when
+  ``delete_role``, ``kick_member``, ``ban_member``, and ``bulk_delete_messages`` only run when
   explicitly named in ``discord_server_admin.destructive_actions`` in
-  config.yaml — an empty/unset list (the default) blocks all four,
+  config.yaml — an empty/unset list (the default) blocks these five actions,
   regardless of what the tool call asks for.
 - Permission grants are validated against a fixed name→bit map
   (:data:`PERMISSION_BITS`) — a caller can request e.g.
@@ -1612,7 +1612,7 @@ _ROLES_MEMBERS_SCHEMA = {
     "name": "discord_roles_members",
     "description": (
         "Manage Discord roles (name, color, permissions, hoist, mentionable, ordering), "
-        "invites, the audit log, and members (nickname, timeout, role assignment, kick, ban). "
+        "invites, audit logs, members, native AutoMod rules and scheduled events. "
         "Actions: list_roles(guild_id), inspect_permissions(guild_id or channel_id, user_id or role_id?, implicit?) [read computed Discord permissions; omit subject to inspect the current bot], "
         "inspect_capabilities(guild_id or channel_id) [read bot permissions and application intent access; advisory only], "
         "inspect_hierarchy(guild_id, role_id?, user_id?) [read bot rank and role/member eligibility; does not grant permissions], "
@@ -1703,7 +1703,7 @@ _ROLES_MEMBERS_SCHEMA = {
             "limit": {"type": "integer", "description": "Audit log entries to return, max 100"},
             "nickname": {"type": ["string", "null"], "description": "Set a nickname; null clears it"},
             "timeout_minutes": {"type": "number", "description": "0 clears an existing timeout"},
-            "reason": {"type": "string", "maxLength": 512, "description": "Audit log reason for role and member mutations"},
+            "reason": {"type": "string", "maxLength": 512, "description": "Audit log reason for supported role, member, AutoMod and event mutations"},
             "delete_message_seconds": {"type": "integer"},
             "dry_run": {"type": "boolean"},
         },

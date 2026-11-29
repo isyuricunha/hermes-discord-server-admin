@@ -16,11 +16,11 @@ prompt-injection surface). This plugin defends against:
   from `DISCORD_BOT_TOKEN` (env). No code path accepts a token from a
   tool call.
 - **Irreversible actions triggered by a manipulated agent.**
-  `delete_channel`, `delete_role`, `kick_member`, and `ban_member` are
+  `delete_channel`, `delete_role`, `kick_member`, `ban_member`, and `bulk_delete_messages` are
   deny-by-default. They only execute when explicitly named in
   `discord_server_admin.destructive_actions` in `config.yaml`. an
   operator-controlled file, not something a tool call can edit. Until
-  that opt-in is set, these four actions only ever return an error (or
+  that opt-in is set, these five actions only ever return an error (or
   a `dry_run` preview), regardless of what the calling agent requests.
 - **Unreviewable bulk permission grants.** Named permissions
   (`allow`/`deny`/`permissions`) are resolved through a fixed
@@ -43,6 +43,10 @@ This is a plugin-level restriction, not a global Discord or Hermes sandbox. Nati
 
 Capability reports expose selected permission and application intent metadata, not raw application objects, owner information or credentials. Missing or inaccessible metadata is not interpreted as a confirmed denial. Reports respect administrative scope and do not change tool registration, permissions or authorization rules.
 
+## Moderation and events
+
+AutoMod rules are disabled by default on creation unless explicitly enabled. Alert actions may send member content to the selected moderation channel; configure visibility appropriately. Rule and event deletion remain direct Discord-authorized actions, not part of the destructive-action opt-in. Bulk message deletion requires its own existing-style opt-in and explicitly selected recent message IDs. A successful bulk request does not prove that every supplied message existed. Inspect uncertain writes before retrying.
+
 ## Additional safeguards
 
 The HTTP client refuses authenticated redirects and avoids exposing raw API error bodies. Discord IDs and operation inputs are checked before HTTP requests. Attachment reads are bounded per file and per request, and operators can restrict attachments with `discord_server_admin.upload_roots`. The default attachment behavior remains unrestricted for compatibility.
@@ -57,7 +61,7 @@ The HTTP client refuses authenticated redirects and avoids exposing raw API erro
   detect known blockers; they cannot guarantee that a mutation will
   succeed. Preflight is disabled by default, and live permissions or
   role positions can change between requests.
-- Operator error: if you add `delete_channel` (or the other three) to
+- Operator error: if you add `delete_channel` (or another gated action) to
   `destructive_actions`, an agent that calls that action *will*
   execute it for real, subject only to Discord's own permission
   system. That opt-in is a deliberate trust decision, not a suggestion.

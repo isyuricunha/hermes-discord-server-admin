@@ -75,6 +75,22 @@ def build(args,create=False,kind=None):
     if not b:raise AdminError("Provide at least one rule field to change.")
     return b
 
+def _matches(actual, expected):
+    """Compare explicit writable fields; Discord may add optional defaults."""
+    if isinstance(expected, dict):
+        return isinstance(actual, dict) and all(_matches(actual.get(k), v) for k, v in expected.items())
+    if isinstance(expected, list):
+        if not isinstance(actual, list) or len(actual) != len(expected):
+            return False
+        if expected and all(isinstance(item, dict) for item in expected):
+            if not all(isinstance(item, dict) for item in actual):
+                return False
+            indexed = {item.get("type"): item for item in actual if type(item.get("type")) is int}
+            return len(indexed) == len(expected) and all(_matches(indexed.get(item["type"]), item) for item in expected)
+        return sorted(map(repr, actual)) == sorted(map(repr, expected))
+    return type(actual) is type(expected) and actual == expected
+
+
 def execute(action,args,request):
     guild=ident(args.get("guild_id"))
     path=f"/guilds/{guild}/auto-moderation/rules"
@@ -102,8 +118,7 @@ def execute(action,args,request):
     response=request(method,path,body)
     try:
         confirmed=resource(response,guild,target)
-        # Discord can normalize metadata and supply defaults. Check identity and explicit scalar fields.
-        for key in ("name","enabled","event_type","trigger_type"):
-            if key in body and confirmed.get(key)!=body[key]:return uncertain()
+        if not _matches(confirmed, body):
+            return uncertain()
     except AdminError:return uncertain()
     return {"success":True,"rule":confirmed}

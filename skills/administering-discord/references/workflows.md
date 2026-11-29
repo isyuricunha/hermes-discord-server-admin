@@ -24,6 +24,16 @@ Use `action: list_active_threads` with a guild ID, or `action: list_archived_thr
 
 Use `action: list_forum_tags` or `get_channel` to inspect available tags and current settings. Use `action: create_forum_tag`, `action: update_forum_tag` or `action: delete_forum_tag` for targeted parent tag changes. Removing a tag can affect existing posts, so avoid deleting tags when a rename suffices. Use `action: update_forum` for defaults and tag requirements. Use `action: set_post_tags` with the post ID and the complete desired tag set; preserve existing tags unless asked to remove them. Do not silently reopen archived posts. Inspect the forum or post before retrying an unconfirmed update.
 
+## Configure AutoMod and events
+
+Use `action: list_automod_rules` before creating a potentially duplicate rule. Create a targeted rule with its trigger and action metadata; enable only when intended. Prefer explicit exceptions and a private alert channel, not broad rules or indiscriminate timeouts. Use `action: update_automod_rule` for changes, preserving omitted fields. Do not replace a trigger by deleting a working rule without authorization.
+
+Use `action: create_scheduled_event` for a voice, stage or external event. Resolve the actual channel and timezone, and use an explicit end time and location for external events. Use `action: update_scheduled_event` for details or state. Do not start, cancel or delete an event unless requested. Check state before retrying an uncertain creation.
+
+## Moderate messages and bans
+
+Use `action: list_bans` or `action: get_ban` to inspect bans and `action: unban_member` for an authorized reversal. Use specific reaction actions rather than removing unrelated reactions. For bulk deletion, identify exact recent message IDs, preview the selection, and respect the destructive-action opt-in. Never expand the deletion or bypass a denial with individual deletes.
+
 ## Diagnose permissions and role hierarchy
 
 Use `discord_roles_members` with `action: inspect_capabilities` and exactly one guild or channel ID when the user asks what the bot can do. Permission flags are not an execution guarantee. If intent information is unknown, say so rather than asking for extra access automatically.

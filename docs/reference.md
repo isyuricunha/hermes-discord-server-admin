@@ -28,6 +28,10 @@ Both tools accept an `action` and the arguments for that action. All Discord IDs
 | `create_thread(channel_id, name, type, content?, embeds?, message_id?, applied_tags?, auto_archive_duration?, slowmode_seconds?)` | Start a public thread or a forum/media post. See [Create a thread](#create-a-thread) for fields and permissions. |
 | `edit_message(channel_id, message_id, content?, embeds?)` | Edit this bot's own prior message; omit embeds to retain them or pass an empty list to remove them. Mentions are disabled |
 | `delete_message(channel_id, message_id)` | Delete a message |
+| `bulk_delete_messages(channel_id, message_ids, reason?)` | Delete 2-100 explicit recent IDs; requires config opt-in. |
+| `add_reaction(channel_id, message_id, emoji)` / `remove_own_reaction(...)` | Add/remove the bot's reaction. |
+| `remove_user_reaction(channel_id, message_id, emoji, user_id)` | Remove a particular user's reaction. |
+| `list_reaction_users(channel_id, message_id, emoji, limit?, after?, reaction_type?)` | Read paginated reaction user IDs. |
 | `list_messages(channel_id, limit?, before?, after?, around?)` | Read channel history (1-100 messages, default 20). Includes author IDs and edit timestamps. Use at most one of before, after or around for pagination. |
 
 | `list_active_threads(guild_id)` | List active threads returned by Discord in the guild. |
@@ -64,6 +68,15 @@ Both tools accept an `action` and the arguments for that action. All Discord IDs
 | `update_member(guild_id, user_id, nickname?, timeout_minutes?)` | Rename or timeout a member (`nickname: null` clears the nickname; `timeout_minutes: 0` clears an existing timeout) |
 | `kick_member(guild_id, user_id)` | **Requires config opt-in** |
 | `ban_member(guild_id, user_id, delete_message_seconds?)` | **Requires config opt-in** |
+| `list_bans(guild_id, limit?, before? or after?)` / `get_ban(guild_id, user_id)` | Inspect bans. |
+| `unban_member(guild_id, user_id, reason?)` | Remove a ban. |
+| `list_automod_rules(guild_id)` / `get_automod_rule(guild_id, rule_id)` | Read native moderation rules. |
+| `create_automod_rule(guild_id, name, trigger_type, trigger_metadata?, automod_actions, enabled?, exempt_roles?, exempt_channels?, reason?)` | Create a rule. |
+| `update_automod_rule(guild_id, rule_id, ...)` / `delete_automod_rule(guild_id, rule_id, reason?)` | Update or delete a rule. |
+| `list_scheduled_events(guild_id)` / `get_scheduled_event(guild_id, event_id)` | Read events and subscriber counts. |
+| `create_scheduled_event(guild_id, name, entity_type, scheduled_start_time, scheduled_end_time?, channel_id?, location?, description?, reason?)` | Schedule an event. |
+| `update_scheduled_event(guild_id, event_id, ...)` / `delete_scheduled_event(guild_id, event_id, reason?)` | Change event details/state or delete it. |
+| `list_event_users(guild_id, event_id, limit?, before? or after?)` | Read subscriber IDs with pagination. |
 
 Every mutating action accepts `dry_run: true`. It returns the planned HTTP method, path, and body without making an API call. Useful
 for previewing a bulk reorganization (or a destructive action) before
@@ -74,7 +87,7 @@ For `archive_channel`, the dry run reports the prefix and destination without re
 
 ## Audit log reasons
 
-Role creation, updates, deletion, reordering, assignment and removal, plus member updates, kicks and bans, accept an optional `reason` of up to 512 characters. It is URL-encoded in the `X-Audit-Log-Reason` header; a dry run displays the header without making a request.
+Role creation, updates, deletion, reordering, assignment and removal, member updates, kicks, bans, unbans, AutoMod and event mutations, and bulk message deletion accept an optional `reason` of up to 512 characters. It is URL-encoded in the `X-Audit-Log-Reason` header; a dry run displays the header without making a request.
 
 ## Compose rich embeds
 
@@ -203,6 +216,42 @@ Dry runs remain offline. Tag operations preview the requested change rather than
 
 When a channel allowlist is configured, parent-wide forum mutations and post tag changes are denied conservatively. Use guild-level scope for those operations. See [Discord's channel API](https://docs.discord.com/developers/resources/channel#modify-channel).
 
+## Manage AutoMod
+
+Use `discord_roles_members` with a guild ID. Rules execute in Discord, not Hermes. Manage Guild is required; timeout actions additionally require Moderate Members.
+
+Create a rule with its name, trigger type and action array. New rules default to disabled. The event type defaults to message-send (1), except profile triggers use member-update (2).
+
+| Trigger type | Metadata |
+| --- | --- |
+| 1 keyword | keyword_filter and/or regex_patterns; optional allow_list |
+| 3 spam | Empty metadata |
+| 4 keyword preset | presets: 1 profanity, 2 sexual content, 3 slurs; optional allow_list |
+| 5 mention spam | mention_total_limit (1-50), optional mention_raid_protection_enabled |
+| 6 member profile | keyword_filter and/or regex_patterns; optional allow_list |
+
+Pass `automod_actions` as objects with a numeric type and optional metadata: 1 block message (custom_message up to 150 characters), 2 alert (channel_id), 3 timeout (duration_seconds 1-2419200, only keyword/mention spam), 4 block member interaction (profile). Discord validates Rust-style regex and supported combinations. Exempt roles and channels accept up to 20 and 50 distinct IDs.
+
+Use `update_automod_rule` with the rule ID and fields to change. The trigger type is immutable. Inspect the existing rule before replacing metadata or action arrays. Omitted top-level fields remain unchanged. Offline previews cannot validate the current trigger. Delete only an explicitly selected rule. See [Discord Auto Moderation](https://docs.discord.com/developers/resources/auto-moderation).
+
+## Manage scheduled events
+
+Entity types are 1 stage, 2 voice, 3 external. Voice/stage events require a channel of the corresponding type in the same guild. External events require a location and end time, and no channel. Times must include a timezone; the end must be later than the start. Events are guild-only. Discord enforces Create Events or Manage Events and channel-specific permissions.
+
+Use `update_scheduled_event` with the event ID to change name, description, time, entity/channel or location. When converting to external, explicitly supply channel_id null, location and end time. Status values: 1 scheduled, 2 active, 3 completed, 4 canceled. Supported transitions are scheduled to active/canceled and active to completed. Discord may transition events automatically. Status previews do not read the current event.
+
+Use `list_event_users` for subscriber IDs (not full member profiles), limit 1-100, default 50, and before or after using the returned cursor. Cover images and recurrence editing are not supported. Existing recurrence metadata is readable. See [Discord scheduled events](https://docs.discord.com/developers/resources/guild-scheduled-event).
+
+## Advanced moderation
+
+Use `list_bans` and `get_ban` to inspect bans. List pages return at most 100 entries (default 50) with before/after cursors. Results include user ID, username and ban reason, not full user profiles. Use `unban_member` to reverse a ban without additional opt-in.
+
+Use `add_reaction`, `remove_own_reaction` and `remove_user_reaction` with the message and channel IDs and a Unicode emoji or custom name:id (not Discord markup). The plugin URL-encodes the emoji. `list_reaction_users` returns IDs and supports after/limit and reaction_type 0 (normal) or 1 (burst).
+
+For `bulk_delete_messages`, explicitly supply 2-100 distinct message IDs from one guild channel, all less than 14 days old. It uses the native bulk endpoint, never discovers additional messages or falls back to individual deletes. This action requires the existing-style destructive_actions opt-in. Preview the selection offline before applying. Success confirms acceptance, not that every message existed. Inspect uncertain writes before retrying.
+
+See [Discord guild](https://docs.discord.com/developers/resources/guild) and [message](https://docs.discord.com/developers/resources/message) resources.
+
 ## Inspect permissions
 
 Use `discord_roles_members` with `action: inspect_permissions` and exactly one of `guild_id` or `channel_id`. Provide a `user_id` or `role_id` (not both), or omit both to inspect the current bot. For a channel, optional `implicit: false` requests unmasked permissions; the default is true. Discord does not apply implicit masking to bot members.
@@ -243,8 +292,8 @@ Named grants accept the current Discord API v10 permission flags (see [permissio
 |---|---|
 | Credential | `DISCORD_BOT_TOKEN` (env) only; never accepted from a tool call. |
 | Administrative scope | Optional operator-controlled action, guild and channel allowlists. See [scope policy](scope.md). |
-| Destructive actions | `delete_channel`, `delete_role`, `kick_member`, `ban_member` are **deny-by-default**. Only run when explicitly named in `discord_server_admin.destructive_actions` (list or comma-separated string) in `config.yaml`. |
-| Preview before committing | Every mutating action supports `dry_run: true`; including the four gated ones, since a dry run makes no real API call and is safe to preview before deciding to enable it. |
+| Destructive actions | `delete_channel`, `delete_role`, `kick_member`, `ban_member`, `bulk_delete_messages` are **deny-by-default**. Only run when explicitly named in `discord_server_admin.destructive_actions` (list or comma-separated string) in `config.yaml`. |
+| Preview before committing | Every mutating action supports `dry_run: true`; including the five gated ones, since a dry run makes no real API call and is safe to preview before deciding to enable it. |
 | Permission grants | Validated against a fixed name→bit map by default; a raw bitfield override is accepted but logged distinctly (`raw_permissions`/`raw_allow`/`raw_deny`), so a reviewer scanning logs can spot when one was used. |
 | Rate limiting | A 429 is retried once only when Discord supplies a valid delay of at most 10 seconds. Longer delays are returned without an early retry. Applies to JSON and uploads. The process-local limiter learns bucket IDs and separates major resources and credentials. Long known cooldowns return a 429 before network access. It does not coordinate with other plugins or processes. |
 | Mentions | `send_message` is deny-by-default on pings (`allowed_mentions.parse: []`); a target only gets pinged if its id is explicitly passed in `mention_user_ids`/`mention_role_ids`, so message text alone can never trigger `@everyone`/`@here` or an accidental ping. |

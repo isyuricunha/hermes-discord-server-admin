@@ -18,7 +18,9 @@ It adds two tools to Hermes through its public plugin API. Your existing Discord
 | Threads and forums | Create public threads and forum/media posts; manage thread state, membership, forum tags and post tags; configure forum layout, sorting and defaults. |
 | Messages | Read paginated history with author IDs, send, edit, delete, reply, compose rich embeds, send multiple local attachments, and mention selected users or roles. Message creation supports nonce deduplication. |
 | Roles and permissions | Create, edit, reorder, assign, and remove roles; manage channel permission overwrites, inspect permissions calculated by Discord, and diagnose role hierarchy. |
-| Members and moderation | Inspect members, set or clear nicknames and timeouts, kick, and ban. Role and member mutations support audit reasons. |
+| Members and moderation | Inspect members, set or clear nicknames and timeouts, kick, ban, inspect bans, and unban. Manage reactions and explicitly selected recent messages. |
+| AutoMod | List, create, edit, enable, disable, and delete native moderation rules. |
+| Scheduled events | Manage voice, stage and external events, including status and subscriber lists. |
 | Invites, webhooks, and auditing | Create, list, and revoke invites; manage webhooks; inspect the server audit log. |
 
 ## Install
@@ -73,12 +75,20 @@ The bot must read the parent channel first. Forum and media posts require starte
 
 The same embed format works for messages, edits, and thread or forum starter messages. When sending a message, images can also be embedded directly from uploaded files. No extra configuration is required. See the [embed reference](docs/reference.md#compose-rich-embeds).
 
+### Configure moderation and events
+
+> Create a disabled AutoMod rule that detects excessive mentions, blocks the message and sends a notification to the moderation channel.
+
+> Schedule a voice event for Friday at 19:00 in the community voice channel.
+
+See the [AutoMod guide](docs/reference.md#manage-automod) and [scheduled event guide](docs/reference.md#manage-scheduled-events). These actions use existing Discord permissions without additional enrollment.
+
 ### Available tools
 
 | Tool | Scope |
 | --- | --- |
 | `discord_channels` | Channels, categories, threads, messages, channel permissions, and webhooks. |
-| `discord_roles_members` | Roles, members, moderation, invites, and audit logs. |
+| `discord_roles_members` | Roles, members, moderation, AutoMod, scheduled events, invites, and audit logs. |
 
 The [tool reference](docs/reference.md) lists the actions, arguments, permissions, and limits for both tools.
 
@@ -92,14 +102,14 @@ See [the skill](skills/administering-discord/SKILL.md) and its [workflow referen
 
 The plugin reads the existing bot token from the environment. Never include tokens in tool arguments, chat messages, or bug reports.
 
-Channel deletion, role deletion, kicks, and bans are disabled by default. To allow individual actions, edit the `config.yaml` of the relevant Hermes profile. For example, the following explicitly keeps all four disabled:
+Channel deletion, role deletion, kicks, bans and bulk message deletion are disabled by default. To allow individual actions, edit the relevant Hermes profile configuration. The following explicitly keeps all five disabled:
 
 ```yaml
 discord_server_admin:
   destructive_actions: []
 ```
 
-Only add an action name if you intend to allow it. Valid entries are `delete_channel`, `delete_role`, `kick_member`, and `ban_member`. Other mutating actions are not covered by this opt-in list.
+Only add an action name if you intend to allow it. Valid entries are `delete_channel`, `delete_role`, `kick_member`, `ban_member`, and `bulk_delete_messages`. Other mutating actions are not covered by this opt-in list.
 
 Optionally restrict attachments to operator-controlled directories with `discord_server_admin.upload_roots`:
 
@@ -170,7 +180,7 @@ See [SECURITY.md](SECURITY.md) for the threat model and vulnerability reporting,
 | Upload rejected | Send up to 10 local files, at most 8 MiB each and 20 MiB combined. Remote URLs are not fetched. |
 | Thread creation fails | Check the parent type, required tags, and the returned `retry_safe` flag before retrying. |
 
-The plugin can manage accessible private threads but does not yet create private threads. The read-only permission inspection uses Discord’s computed permissions endpoints; automatic hierarchy preflight is optional and covers only supported role and member mutations. Role hierarchy and other operation-specific restrictions still apply, and dry runs cannot establish whether Discord will accept a request.
+The plugin can manage accessible private threads but does not yet create private threads. Scheduled event creation and editing do not support cover images or recurrence rules; existing recurrence metadata is readable. Bulk ban, polls, and emoji/sticker administration are not included. The read-only permission inspection uses Discord’s computed permissions endpoints; automatic hierarchy preflight is optional and covers only supported role and member mutations. Role hierarchy and other operation-specific restrictions still apply, and dry runs cannot establish whether Discord will accept a request.
 
 ## Update
 

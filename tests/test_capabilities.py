@@ -179,3 +179,16 @@ def test_discovery_does_not_change_tool_schema(plugin):
     with patch.object(plugin,"_discord_request",side_effect=fixture_request):
         inspect(plugin,guild_id="1")
     assert json.dumps(plugin._ROLES_MEMBERS_SCHEMA,sort_keys=True)==before
+
+
+def test_automod_and_event_permissions_are_advisory(plugin):
+    def request(method,path,credential,*body):
+        if "/permissions/" in path:
+            return {"permissions":str((1<<5)|(1<<44))}
+        return fixture_request(method,path,credential,*body)
+    with patch.object(plugin,"_discord_request",side_effect=request):
+        r=inspect(plugin,guild_id="1")
+    assert r["capabilities"]["manage_automod"]["permission_status"]=="present"
+    assert r["capabilities"]["automod_timeout"]["missing_permissions"]==["moderate_members"]
+    assert r["capabilities"]["create_external_event"]["permission_status"]=="present"
+    assert r["capabilities"]["manage_other_external_events"]["permission_status"]=="missing"

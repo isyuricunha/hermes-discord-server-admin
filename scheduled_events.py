@@ -83,12 +83,13 @@ def execute(action,args,request):
         for key in ("before","after"):
             if key in args:query[key]=ident(args[key])
         rows=request("GET",path+"/users?"+urlencode(query))
-        if not isinstance(rows,list):raise AdminError("Invalid event subscriber listing.")
+        if not isinstance(rows,list) or len(rows)>limit:raise AdminError("Invalid event subscriber listing.")
         users=[]
         for row in rows:
             if not isinstance(row,dict) or row.get("guild_scheduled_event_id")!=target or not isinstance(row.get("user"),dict):
                 raise AdminError("Invalid event subscriber identity.")
             users.append({"user_id":ident(row["user"].get("id"))})
+        if len({row["user_id"] for row in users})!=len(users):raise AdminError("Duplicate event subscriber IDs.")
         return {"success":True,"users":users,"next_after":users[-1]["user_id"] if len(users)==limit else None,
                 "next_before":users[0]["user_id"] if len(users)==limit else None}
     dry=args.get("dry_run") is True
