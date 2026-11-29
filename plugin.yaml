@@ -1,5 +1,5 @@
 name: discord-server-admin
-version: 1.7.0
+version: 1.8.0
 description: >-
   Hermes-native Discord server administration for channels, categories, threads,
   messages, permission overwrites, webhooks, roles, invites, audit logs, and members.

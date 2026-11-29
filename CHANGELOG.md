@@ -2,6 +2,19 @@
 
 <!-- version list -->
 
+## v1.8.0 (2026-11-29)
+
+### Documentation
+
+- **embeds**: Keep delivery verification proportional
+  ([`2400cc2`](https://github.com/isyuricunha/hermes-discord-server-admin/commit/2400cc2e30e18fc350a4feec283c243ecd7793bb))
+
+### Features
+
+- **embeds**: Guide agents toward polished mobile-first messages
+  ([`8ebcbf7`](https://github.com/isyuricunha/hermes-discord-server-admin/commit/8ebcbf758e525afad04034fda18760c1e648a5d3))
+
+
 ## v1.7.0 (2026-11-29)
 
 ### Bug Fixes
