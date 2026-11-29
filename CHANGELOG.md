@@ -2,6 +2,41 @@
 
 <!-- version list -->
 
+## v1.5.0 (2026-11-29)
+
+### Features
+
+- **discovery**: Inspect bot capabilities and application intents
+  ([`77c8705`](https://github.com/isyuricunha/hermes-discord-server-admin/commit/77c87051be7d4b7222a912b126588eea21f5efbd))
+
+- **forums**: Manage forum settings and tags
+  ([`71bd7d4`](https://github.com/isyuricunha/hermes-discord-server-admin/commit/71bd7d49022920c7c7c345c5778268439d44e50f))
+
+- **http**: Coordinate Discord bucket and global cooldowns
+  ([`59036dd`](https://github.com/isyuricunha/hermes-discord-server-admin/commit/59036dd6bc4c69209abf8d1857b9648e8469bfbe))
+
+- **messages**: Support rich Discord embeds
+  ([`6717b3c`](https://github.com/isyuricunha/hermes-discord-server-admin/commit/6717b3c3f063db8de68ecd8c159191ef14ff0ae0))
+
+- **messages**: Upload multiple attachments and embed local images
+  ([`5b798fc`](https://github.com/isyuricunha/hermes-discord-server-admin/commit/5b798fcddcab3b663f835c7f0cdc00b911b2020f))
+
+- **permissions**: Inspect Discord-computed member and role permissions
+  ([`cceb659`](https://github.com/isyuricunha/hermes-discord-server-admin/commit/cceb6595bfab487ed0475cab6414ae96f3c8e7a4))
+
+- **roles**: Inspect hierarchy and optionally preflight mutations
+  ([`329ac33`](https://github.com/isyuricunha/hermes-discord-server-admin/commit/329ac3347ce6cec437f310e8c463609afdbf09f6))
+
+- **security**: Enforce administrative resource scopes
+  ([`f01788f`](https://github.com/isyuricunha/hermes-discord-server-admin/commit/f01788f16e2952827ed2abc92290b77fa107174b))
+
+- **skills**: Bundle Discord administration guidance
+  ([`ae3abe1`](https://github.com/isyuricunha/hermes-discord-server-admin/commit/ae3abe1623f47d5d416aef8c116975bfddabcd61))
+
+- **threads**: Manage lifecycle and membership
+  ([`3b160bb`](https://github.com/isyuricunha/hermes-discord-server-admin/commit/3b160bbde5cc18a48b057688e9e4851161271de6))
+
+
 ## v1.4.0 (2026-11-29)
 
 ### Bug Fixes
