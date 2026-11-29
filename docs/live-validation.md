@@ -36,3 +36,9 @@ This command is not part of default pytest discovery or CI. It refuses non-GET r
 For write verification use a dedicated test guild or temporary restricted resources, keep a ledger of created IDs, verify each mutation by readback and remove only the resources created for the test. Never run destructive tests on existing members, channels, messages or other resources. The full lifecycle audit above was a separate controlled integration run, not an automatic write-test command.
 
 These observations validate the exercised paths, not every possible Discord permission combination, channel type, race or rate-limit condition. Automated regression tests still use mocked HTTP responses. No visual client-rendering or long-duration throughput benchmark was performed.
+
+## Channel recreation and unavailable-target validation
+
+A later controlled integration run verified a real HTTP 404 for a previously deleted channel through the registered deletion handler. The handler returned not_requested without invoking approval or sending DELETE. Two new restricted text channels were then created using explicit role/member overwrites and the supported recreation definition returned by get_channel. Independent REST reads confirmed matching overwrite sets, topic and slowmode. Both disposable channels were removed; the original channel collection IDs were preserved. No existing resources or members were modified.
+
+This confirms the exercised creation/recreation path, not full restoration of channel history, all settings or effective access under changing guild membership.

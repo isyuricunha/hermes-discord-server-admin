@@ -452,6 +452,105 @@ def _resolve_permissions(names: Optional[List[str]], raw: Optional[int]) -> Opti
     return str(bits)
 
 
+def _validated_overwrites(value: Any) -> list[dict[str, Any]]:
+    """Normalize exact Discord overwrite objects; never infer missing permissions."""
+    if not isinstance(value, list) or len(value) > 100:
+        raise InputValidationError("permission_overwrites must be an explicit list of up to 100 entries.")
+    result = []
+    seen = set()
+    for row in value:
+        if (not isinstance(row, dict) or set(row) != {"id", "type", "allow", "deny"}
+                or not _is_snowflake(row["id"]) or type(row["type"]) is not int
+                or row["type"] not in (0, 1) or row["id"] in seen):
+            raise InputValidationError("Each permission overwrite needs a unique ID, type 0 or 1, and allow/deny strings.")
+        for field in ("allow", "deny"):
+            bits = row[field]
+            if not isinstance(bits, str) or not 1 <= len(bits) <= 128 or not bits.isascii() or not bits.isdecimal():
+                raise InputValidationError("Permission overwrite bitfields must be non-negative decimal strings.")
+        allow, deny = int(row["allow"]), int(row["deny"])
+        if allow & deny:
+            raise InputValidationError("Permission overwrite allow and deny cannot overlap.")
+        seen.add(row["id"])
+        result.append({"id": row["id"], "type": row["type"], "allow": str(allow), "deny": str(deny)})
+    return result
+
+
+def _overwrite_signature(value):
+    return sorted((row["id"], row["type"], row["allow"], row["deny"]) for row in _validated_overwrites(value))
+
+
+def _recreate_args(channel):
+    """A point-in-time, same-guild definition of supported creation fields."""
+    kind = _CHANNEL_TYPE_NAMES.get(channel.get("type"))
+    if kind is None:
+        return None
+    try:
+        result = {"action": "create_channel", "guild_id": channel["guild_id"],
+                  "name": channel["name"], "type": kind,
+                  "category_id": channel.get("parent_id"),
+                  "permission_overwrites": _validated_overwrites(channel.get("permission_overwrites"))}
+        # Copy only fields accepted by the guild channel creation endpoint
+        # and supported by this tool, never messages or response-only IDs.
+        for field in ("position", "nsfw"):
+            if channel.get(field) is not None:
+                result[field] = channel[field]
+        if kind in ("text", "announcement", "forum", "media") and channel.get("topic") is not None:
+            result["topic"] = channel["topic"]
+        if kind in ("text", "voice", "stage", "forum", "media") and channel.get("rate_limit_per_user") is not None:
+            result["slowmode_seconds"] = channel["rate_limit_per_user"]
+        if kind in ("voice", "stage"):
+            for field in ("bitrate", "user_limit"):
+                if channel.get(field) is not None:
+                    result[field] = channel[field]
+        if kind in ("text", "announcement", "forum", "media") and channel.get("default_auto_archive_duration") is not None:
+            result["default_auto_archive_duration"] = channel["default_auto_archive_duration"]
+        _validate_target_ids(result)
+        _validate_common_fields(result)
+        if kind == "voice" and result.get("user_limit", 0) > 99:
+            return None
+        return result
+    except (KeyError, InputValidationError):
+        return None
+
+
+def _authorize_creation_overwrites(policy, args):
+    if ("permission_overwrites" in args and policy.actions is not None
+            and "set_channel_permission" not in policy.actions):
+        raise ScopeError("Administrative scope denies explicit channel permission overwrites.")
+
+
+def _create_with_overwrites(args, body, token, result_key):
+    """Verify explicit ACL creation without a second mutation or blind retry."""
+    guild = args["guild_id"]
+    expected = _overwrite_signature(body["permission_overwrites"])
+    path = f"/guilds/{guild}/channels"
+    try:
+        channel = _discord_request("POST", path, token, body)
+    except DiscordAPIError as exc:
+        if exc.status < 500:
+            raise
+        return tool_error("Discord did not confirm channel creation. Inspect the guild before retrying.",
+                          http_status=exc.status, retry_safe=False)
+    except (OSError, HTTPException, json.JSONDecodeError, UnicodeError):
+        return tool_error("Discord did not confirm channel creation. Inspect the guild before retrying.",
+                          retry_safe=False)
+    if (not isinstance(channel, dict) or not _is_snowflake(channel.get("id"))
+            or channel.get("guild_id", guild) != guild):
+        return tool_error("Discord did not confirm the created channel. Inspect the guild before retrying.", retry_safe=False)
+    cid = channel["id"]
+    try:
+        actual = _read_guild_channel(cid, token)
+        if (actual["guild_id"] != guild or actual["type"] != body["type"]
+                or ("category_id" in args and actual.get("parent_id") != args["category_id"])
+                or _overwrite_signature(actual.get("permission_overwrites")) != expected):
+            raise InputValidationError("Channel permission readback mismatch.")
+    except (DiscordAPIError, OSError, HTTPException, ValueError, UnicodeError):
+        return tool_error("Channel creation returned an ID, but the requested permissions could not be verified. Inspect that channel; do not create another.",
+                          channel_id=cid, retry_safe=False, permission_overwrites_verified=False)
+    return tool_result(success=True, **{result_key: _channel_summary(actual)},
+                       permission_overwrites_verified=True, recreate_args=_recreate_args(actual))
+
+
 def _channel_summary(ch: Dict[str, Any]) -> Dict[str, Any]:
     return {
         "id": ch.get("id"),
@@ -528,7 +627,11 @@ def _get_channel(args: dict[str, Any], token: str) -> str:
                       "default_thread_rate_limit_per_user"):
             if field in channel:
                 summary[field] = channel[field]
-    return tool_result(success=True, channel=summary)
+    recreation = _recreate_args(channel)
+    return tool_result(success=True, channel=summary, recreate_args=recreation,
+        recreate_note=("Supported point-in-time structure and explicit permission overwrites only; "
+                       "not message history, integrations, or unsupported channel settings.")
+        if recreation is not None else "No verified recreation definition; do not assume empty permission overwrites.")
 
 
 def _unconfirmed_thread_write(
@@ -680,6 +783,10 @@ def _validate_target_ids(args: dict[str, Any]) -> None:
 
 
 def _validate_common_fields(args: dict[str, Any]) -> None:
+    if "permission_overwrites" in args:
+        if args.get("action") not in ("create_channel", "create_category"):
+            raise InputValidationError("permission_overwrites is only supported during channel or category creation.")
+        _validated_overwrites(args["permission_overwrites"])
     for field in ("nsfw", "hoist", "mentionable", "temporary"):
         if field in args and args[field] is not None and type(args[field]) is not bool:
             raise InputValidationError(f"{field} must be a boolean.")
@@ -751,6 +858,7 @@ def _scoped_handler(handler, schema, args: Dict[str, Any], *, native_approval=Fa
         if not credential:
             return handler(args, **kwargs)
         policy = Scope(_load_config())
+        _authorize_creation_overwrites(policy, args)
         verified = policy.authorize(action, args,
             lambda method, path: _discord_request(method, path, credential))
     except (ScopeError, InputValidationError) as exc:
@@ -760,6 +868,7 @@ def _scoped_handler(handler, schema, args: Dict[str, Any], *, native_approval=Fa
     except Exception:
         return tool_error("Could not verify administrative scope; request denied.")
     approved_action = None
+    deletion_snapshot = None
     if native_approval and args.get("dry_run") is not True:
         try:
             # Work on a private JSON copy so the exact approved payload is executed.
@@ -768,7 +877,12 @@ def _scoped_handler(handler, schema, args: Dict[str, Any], *, native_approval=Fa
             evidence = None
             role_check = None
             steps = None
-            if action in ("create_role", "update_role"):
+            if action in ("create_channel", "create_category") and "permission_overwrites" in args:
+                evidence = 0
+                for overwrite in _validated_overwrites(args["permission_overwrites"]):
+                    evidence |= int(overwrite["allow"])
+                sensitive = elevated(evidence)
+            elif action in ("create_role", "update_role"):
                 bits = _resolve_permissions(args.get("permissions"), args.get("raw_permissions"))
                 if bits is not None:
                     evidence = int(bits)
@@ -813,16 +927,38 @@ def _scoped_handler(handler, schema, args: Dict[str, Any], *, native_approval=Fa
                 preview = json.loads(handler({**args, "dry_run": True}))
                 if preview.get("dry_run") is not True:
                     return tool_result(**preview)
+                # A failed target read is not a consent decision. Do not
+                # prompt for a channel that Discord cannot confirm.
+                target = None
+                if action == "delete_channel":
+                    try:
+                        target = _read_guild_channel(args["channel_id"], credential)
+                    except DiscordAPIError as exc:
+                        if exc.status not in (403, 404):
+                            raise
+                        error = json.loads(_public_api_error(action, exc))
+                        error.update(error="Discord could not locate or authorize access to the target channel. No approval was requested and no deletion was sent.",
+                                     approval_outcome="not_requested", executed=False, retry_safe=False)
+                        return tool_result(**error)
+                    if args.get("guild_id") is not None and args["guild_id"] != target["guild_id"]:
+                        return tool_error("Target channel belongs to a different guild. No deletion was sent.")
+                    deletion_snapshot = _recreate_args(target)
+                def display_request(method, route):
+                    if target is not None and method == "GET" and route == f"/channels/{args['channel_id']}":
+                        return target
+                    return _discord_request(method, route, credential)
                 decision = request_native_approval(schema["name"], args,
                     lambda interactive: approval_description(action, args, evidence, steps=steps,
-                        request=(lambda method, route: _discord_request(method, route, credential)) if interactive else None),
+                        request=display_request if interactive else None),
                     evidence)
                 if decision.approved is not True:
                     return tool_result(**approval_error(decision))
                 # Re-check current operator scope after the potentially long human wait.
                 if _get_bot_token() != credential:
                     return tool_error("Bot credentials changed during approval. Request a new approval.")
-                Scope(_load_config()).authorize(action, args,
+                current_policy = Scope(_load_config())
+                _authorize_creation_overwrites(current_policy, args)
+                current_policy.authorize(action, args,
                     lambda method, path: _discord_request(method, path, credential))
                 if role_check is not None and role_check() != evidence:
                     return tool_error("Role permissions changed during approval. Inspect and request a new approval.")
@@ -834,6 +970,12 @@ def _scoped_handler(handler, schema, args: Dict[str, Any], *, native_approval=Fa
         except Exception:
             return tool_error("Could not verify native approval. Request denied.")
     response = handler(args, approved_action=approved_action, **kwargs)
+    if approved_action == "delete_channel":
+        result = json.loads(response)
+        if result.get("success") is True:
+            result["recreate_args"] = deletion_snapshot
+            result["recreate_note"] = "Point-in-time pre-deletion structure only; no message history, integrations, or unsupported settings."
+            return tool_result(**result)
     if not verified and args.get("dry_run") is True and action not in READ_ACTIONS:
         data = json.loads(response)
         if data.get("dry_run") is True:
@@ -949,8 +1091,12 @@ def _channels_impl(args: Dict[str, Any], *, approved_action=None, **_kw: Any) ->
             body = {"name": args["name"], "type": 4}
             if args.get("position") is not None:
                 body["position"] = args["position"]
+            if "permission_overwrites" in args:
+                body["permission_overwrites"] = _validated_overwrites(args["permission_overwrites"])
             if args.get("dry_run"):
                 return tool_result(dry_run=True, method="POST", path=f"/guilds/{args['guild_id']}/channels", body=body)
+            if "permission_overwrites" in body:
+                return _create_with_overwrites(args, body, token, "category")
             ch = _discord_request("POST", f"/guilds/{args['guild_id']}/channels", token, body)
             return tool_result(success=True, category=_channel_summary(ch))
 
@@ -969,8 +1115,12 @@ def _channels_impl(args: Dict[str, Any], *, approved_action=None, **_kw: Any) ->
             ):
                 if args.get(src) is not None:
                     body[key] = args[src]
+            if "permission_overwrites" in args:
+                body["permission_overwrites"] = _validated_overwrites(args["permission_overwrites"])
             if args.get("dry_run"):
                 return tool_result(dry_run=True, method="POST", path=f"/guilds/{args['guild_id']}/channels", body=body)
+            if "permission_overwrites" in body:
+                return _create_with_overwrites(args, body, token, "channel")
             ch = _discord_request("POST", f"/guilds/{args['guild_id']}/channels", token, body)
             return tool_result(success=True, channel=_channel_summary(ch))
 
@@ -1585,8 +1735,9 @@ _CHANNELS_SCHEMA = {
     "description": (
         "Manage Discord channels, categories, threads, messages, permission overwrites (RBAC), webhooks, and "
         "channel ordering. Actions: list_channels(guild_id), list_categories(guild_id), "
-        "get_channel(channel_id) [read type, guild ID, parent and available tags; use to verify threads], "
-        "create_category(guild_id, name), create_channel(guild_id, name, type), "
+        "get_channel(channel_id) [read type, guild ID, parent, available tags, and recreate_args with explicit permission overwrites when available], "
+        "create_category(guild_id, name, permission_overwrites?), create_channel(guild_id, name, type, permission_overwrites?) "
+        "[for recreation, reuse verified recreate_args in the same guild; never infer missing overwrites as empty], "
         "update_channel(channel_id, ...) [name/topic/category_id/position/nsfw/"
         "slowmode_seconds/bitrate/user_limit/default_auto_archive_duration], "
         "archive_channel(channel_id) [non-destructive: renames + optionally moves, does not "
@@ -1686,6 +1837,11 @@ _CHANNELS_SCHEMA = {
             "deny": {"type": "array", "items": {"type": "string"}},
             "raw_allow": {"type": "integer"},
             "raw_deny": {"type": "integer"},
+            "permission_overwrites": {"type": "array", "maxItems": 100,
+                "description": "Explicit creation-time permission overwrites. Omit for normal creation; use verified recreate_args to preserve visibility.",
+                "items": {"type": "object", "properties": {"id": {"type": "string"},
+                    "type": {"type": "integer", "enum": [0, 1]}, "allow": {"type": "string"},
+                    "deny": {"type": "string"}}, "required": ["id", "type", "allow", "deny"], "additionalProperties": False}},
             "webhook_id": {"type": "string"},
             "content": {"type": "string", "description": "Text for send_message, edit_message, or create_thread (max 2000 chars)"},
             "message_ids": {"type": "array", "minItems": 2, "maxItems": 100, "items": {"type": "string"}},

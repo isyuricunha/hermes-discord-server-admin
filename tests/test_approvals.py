@@ -11,6 +11,9 @@ def plugin(monkeypatch):
     monkeypatch.setattr(p,"_load_config",lambda:{})
     return p
 
+def delete_target():
+    return {"id":"2","guild_id":"1","type":0,"name":"fixture","permission_overwrites":[]}
+
 class Context:
     def __init__(self):self.tools={}
     def register_tool(self,**kw):self.tools[kw["name"]]=kw["handler"]
@@ -30,18 +33,19 @@ def call(p,action,roles=False,**args):
     ("set_channel_permission",False,{"channel_id":"2","target_id":"3","allow":["manage_roles"]}),
 ])
 def test_denial_blocks_registered_handler(plugin,action,roles,args):
-    with patch.object(plugin,"request_native_approval",return_value=plugin.ApprovalDecision(False,"denied")) as gate,patch.object(plugin,"_discord_request") as net:
+    with patch.object(plugin,"request_native_approval",return_value=plugin.ApprovalDecision(False,"denied")) as gate,patch.object(plugin,"_discord_request",return_value=delete_target()) as net:
         r=call(plugin,action,roles,**args)
     assert "error" in r
     gate.assert_called_once()
-    net.assert_not_called()
+    if action=="delete_channel":net.assert_called_once_with("GET","/channels/2","fixture-token")
+    else:net.assert_not_called()
 
 def test_approval_is_an_alternative_to_destructive_config(plugin):
-    with patch.object(plugin,"request_native_approval",return_value=plugin.ApprovalDecision(True,"approved")) as gate,patch.object(plugin,"_discord_request",return_value=None) as net:
+    with patch.object(plugin,"request_native_approval",return_value=plugin.ApprovalDecision(True,"approved")) as gate,patch.object(plugin,"_discord_request",side_effect=[delete_target(),None]) as net:
         r=call(plugin,"delete_channel",channel_id="2")
     assert r["success"]
     gate.assert_called_once()
-    net.assert_called_once_with("DELETE","/channels/2","fixture-token")
+    assert [c.args[0] for c in net.call_args_list]==["GET","DELETE"]
 
 def test_legacy_opt_in_still_works(plugin):
     with patch.object(plugin,"_load_config",return_value={"destructive_actions":["delete_channel"]}),patch.object(plugin,"request_native_approval") as gate,patch.object(plugin,"_discord_request",return_value=None):
@@ -92,10 +96,10 @@ def test_approval_key_binds_target_and_payload(plugin):
     assert a.approval_key("discord_roles_members",x)==a.approval_key("discord_roles_members",dict(reversed(list(x.items()))))
 
 def test_gate_failure_is_closed(plugin):
-    with patch.object(plugin,"request_native_approval",side_effect=RuntimeError("private-fixture")),patch.object(plugin,"_discord_request") as net:
+    with patch.object(plugin,"request_native_approval",side_effect=RuntimeError("private-fixture")),patch.object(plugin,"_discord_request",return_value=delete_target()) as net:
         r=call(plugin,"delete_channel",channel_id="2")
         assert "error" in r and "private-fixture" not in r["error"]
-        net.assert_not_called()
+        net.assert_called_once_with("GET","/channels/2","fixture-token")
 
 
 def test_invalid_bulk_selection_does_not_prompt(plugin):
@@ -110,9 +114,9 @@ def test_scope_change_during_approval_is_blocked(plugin,monkeypatch):
     def gate(*args):
         config["scope"]={"allowed_actions":[]}
         return plugin.ApprovalDecision(True,"approved")
-    with patch.object(plugin,"request_native_approval",side_effect=gate),patch.object(plugin,"_discord_request") as net:
+    with patch.object(plugin,"request_native_approval",side_effect=gate),patch.object(plugin,"_discord_request",return_value=delete_target()) as net:
         assert "error" in call(plugin,"delete_channel",channel_id="2")
-    net.assert_not_called()
+    net.assert_called_once_with("GET","/channels/2","fixture-token")
 
 
 @pytest.mark.parametrize("presence,bypass,decision,expected",[
@@ -225,10 +229,10 @@ def test_explicit_host_policy_uses_native_decision(plugin,monkeypatch,approved):
     mod._presence=Mock()
     mod.request_tool_approval=Mock(return_value={"approved":approved})
     monkeypatch.setitem(sys.modules,"tools.approval",mod)
-    with patch.object(plugin,"_discord_request",return_value=None) as net:
+    with patch.object(plugin,"_discord_request",side_effect=[delete_target(),None]) as net:
         result=call(plugin,"delete_channel",channel_id="2")
         assert (result.get("success") is True)==approved
-        assert net.call_count==int(approved)
+        assert net.call_count==1+int(approved)
     mod._presence.assert_not_called()
     mod.request_tool_approval.assert_called_once()
 

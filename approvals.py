@@ -139,6 +139,8 @@ def description(action,args,evidence=None, *, request=None, steps=None):
         "kick_member": ("Remove member from server", "The member is removed but can rejoin with a valid invitation."),
         "ban_member": ("Ban member from server", "The member cannot rejoin while the ban is active."),
         "bulk_delete_messages": ("Permanently delete selected messages", "Only the explicitly selected messages are submitted for deletion."),
+        "create_channel": ("Create channel with elevated permission overwrites", "The new channel will have the specified role/member permissions."),
+        "create_category": ("Create category with elevated permission overwrites", "The new category will have the specified role/member permissions."),
         "create_role": ("Create role with elevated permissions", "A new role will carry privileged permissions."),
         "update_role": ("Set elevated role permissions", "The role's permissions will change; existing holders may gain access."),
         "set_channel_permission": ("Grant elevated channel permissions", "The channel permission overwrite will change."),
@@ -166,6 +168,11 @@ def description(action,args,evidence=None, *, request=None, steps=None):
         if name:
             parts.append("Role: " + name)
         parts.append("Role ID: " + role_id)
+    if action in ("create_channel", "create_category"):
+        name = _display_name(args.get("name"))
+        if name:
+            parts.append("Proposed name: " + name)
+        parts.append(f"Permission overwrites: {len(args.get('permission_overwrites', []))}")
     if action in ("create_role","update_role"):
         name = _display_name(args.get("name"))
         if name and request is not None:

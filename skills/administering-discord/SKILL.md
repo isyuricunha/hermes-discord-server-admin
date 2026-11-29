@@ -21,6 +21,10 @@ Use the Discord tools already available in the session. The bot's existing Disco
 3. Use `dry_run: true` for previews; an offline preview does not verify live authorization. Sensitive registered operations follow the native Hermes approval policy and may open the native approval prompt. Wait for the result. Use approval_outcome to distinguish denial, timeout, failed delivery or unavailable approval; do not attribute an undelivered or unanswered request to the user. Respect retry_safe: false and never change configuration or use another tool to circumvent a refusal.
 4. Verify important outcomes with returned IDs or targeted reads; report what succeeded, what failed, and any partial results.
 
+## Recreate a channel
+
+Capture `get_channel` before deletion and retain its `recreate_args`. If asked to recreate the same channel, use those exact creation arguments in the same guild, including the explicit permission_overwrites list. Never infer missing overwrites as empty or create a temporarily public channel to restrict it afterwards. If the definition is missing, do not claim exact recreation; ask about the missing settings or visibility. After creation, require permission_overwrites_verified: true for explicit overwrites, and verify important structure. A new ID is expected; messages, threads, integrations and unsupported settings are not restored. On an uncertain receipt, inspect the returned ID before attempting any further creation.
+
 ## Diagnose only when useful
 
 - `action: inspect_capabilities`: discover the bot's permission prerequisites and application intent access in one guild or channel. Unknown is not missing; application flags are not proof of active Gateway subscriptions.
@@ -31,7 +35,7 @@ Use the Discord tools already available in the session. The bot's existing Disco
 ## Handle errors and uncertain writes
 
 - 403: identify the specific missing permission, hierarchy constraint or policy restriction. Do not request Administrator as a generic fix.
-- 404: verify resource identity and membership. Do not repeat an unchanged failed lookup.
+- 404: the requested ID is unknown or inaccessible to this bot. Do not send a deletion after an unsuccessful target lookup, guess alternate guilds, or repeat the unchanged lookup. Ask for clarification only if identity remains ambiguous.
 - 429: respect the reported retry interval. Do not immediately issue parallel retries.
 - `retry_safe: false`, timeout or unconfirmed write: inspect existing state before repeating the operation. Preserve any returned resource IDs; do not recreate a confirmed thread just because its starter message failed.
 

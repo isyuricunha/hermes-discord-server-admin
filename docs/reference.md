@@ -12,12 +12,12 @@ Both tools accept an `action` and the arguments for that action. All Discord IDs
 |---|---|
 | `list_channels(guild_id)` | List all channels |
 | `list_categories(guild_id)` | List categories only |
-| `get_channel(channel_id)` | Read one guild channel or thread. Includes type and parent, forum/media tag options, and thread state when available. |
-| `create_category(guild_id, name, position?)` | Create a category |
-| `create_channel(guild_id, name, type, category_id?, topic?, position?, nsfw?, slowmode_seconds?, bitrate?, user_limit?, default_auto_archive_duration?)` | Create a channel (`text`, `voice`, `category`, `announcement`, `forum`, `stage`, `media`) |
+| `get_channel(channel_id)` | Read one guild channel or thread. Includes type and parent, forum/media tag options, thread state, and a supported recreation definition with explicit permission overwrites when verified. |
+| `create_category(guild_id, name, position?, permission_overwrites?)` | Create a category |
+| `create_channel(guild_id, name, type, category_id?, topic?, position?, nsfw?, slowmode_seconds?, bitrate?, user_limit?, default_auto_archive_duration?, permission_overwrites?)` | Create a channel (`text`, `voice`, `category`, `announcement`, `forum`, `stage`, `media`) |
 | `update_channel(channel_id, name?, topic?, category_id?, position?, nsfw?, slowmode_seconds?, bitrate?, user_limit?, default_auto_archive_duration?)` | Rename, move, retopic, reposition, set voice/text-specific fields |
 | `archive_channel(channel_id, archive_category_id?, prefix?)` | **Non-destructive**: renames (default prefix `archive-`) and optionally moves to an archive category; never deletes |
-| `delete_channel(channel_id)` | Permanently deletes the channel; **requires native approval or config opt-in**, see [Configuration](../README.md#configuration) |
+| `delete_channel(channel_id)` | Registered approval-path deletion first confirms target identity, and returns a pre-deletion recreation definition when available. Permanently deletes the channel; **requires native approval or config opt-in**, see [Configuration](../README.md#configuration) |
 | `reorder_channels(guild_id, positions)` | Bulk reposition; `positions: [{id, position}, ...]` |
 | `set_channel_permission(channel_id, target_id, target_type, allow?, deny?)` | Create/update a permission overwrite for a role or member; allow and deny must not overlap |
 | `remove_channel_permission(channel_id, target_id)` | Remove a permission overwrite |
@@ -320,6 +320,16 @@ See Discord's [permission hierarchy](https://docs.discord.com/developers/topics/
 ## Permission names
 
 Named grants accept the current Discord API v10 permission flags (see [permissions.py](../permissions.py) and the [official reference](https://docs.discord.com/developers/topics/permissions)). Use lowercase snake_case names. Unknown names and negative or non-integer raw bitfields are rejected. An explicit empty permission list clears role permissions. Raw integer bitfields (`raw_permissions`, `raw_allow`, `raw_deny`) are logged distinctly and allow newer flags to be specified before the name map is updated.
+
+## Recreate a channel without losing its visibility restrictions
+
+Before deletion, capture `get_channel` and keep its `recreate_args` in the authorized session or operator-managed storage. Registered deletion requiring the native gate also returns the point-in-time definition on success. If `recreate_args` is null, permission metadata or the channel type is unsupported or unverified. Do not guess the missing permissions or claim an exact recreation.
+
+To recreate the supported structure in the same guild, call `discord_channels` with the returned `recreate_args` as arguments. It contains the supported creation fields and an explicit `permission_overwrites` list of role/member objects, each with a string `id`, integer `type` (0 for role, 1 for member), and decimal-string `allow` and `deny`. The API accepts these overwrites in the creation request itself. The plugin validates distinct IDs, non-overlapping bits, and a maximum of 100 entries; an explicit empty list is distinct from omitting the field. Creation with explicit overwrites checks the created ID, type, requested parent, and exact overwrite set by a targeted readback. If verification fails, inspect the returned ID and do not create another channel blindly.
+
+This is a point-in-time structural definition, not a backup of messages, threads, forum tags, advanced settings, webhooks, integrations, or the original ID. Existing roles, members, parent categories, and guild-level permissions must still be valid. Ordering can differ when other channels occupy the same position. Exact overwrite equality does not guarantee identical effective access if other permissions or memberships have changed. Never persist or share snapshots containing private names, topics or member IDs without authorization. Ordinary channel creation is unchanged when permission_overwrites is omitted. Elevated explicit grants follow the native approval policy; a configured action allowlist must also permit set_channel_permission.
+
+See [Discord Create Guild Channel](https://docs.discord.com/developers/resources/guild#create-guild-channel).
 
 ## Native approvals
 

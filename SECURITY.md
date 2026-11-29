@@ -56,6 +56,10 @@ Security audit and analytics respect guild/action scope and are denied with chan
 
 Structural export and planning are read-only and scoped to a guild. Apply verifies the current projected state and the exact definition against the plan fingerprint, enforces constituent action allowlists, checks Discord permissions and hierarchy, and verifies receipts. The fingerprint is not authorization. Structural plans never delete resources or replay member-specific overwrites. Managed roles and @everyone are protected from modification. Existing channel overwrite fingerprints are verified after changes. No atomicity or rollback is promised; external clients may change state between checks. Names and IDs in snapshots can be sensitive. See [structural planning](docs/structure.md).
 
+## Channel recreation
+
+Explicit creation-time permission overwrites are validated and sent in the same creation request, not applied after a temporarily unrestricted channel is created. Exact overwrite readback, target guild/type and requested parent are checked. An unconfirmed result retains the created ID when known and forbids blind retries. A configured action allowlist must also permit set_channel_permission; elevated explicit grants follow native approval policy. Point-in-time recreation definitions can contain private names, topics and member IDs and should be handled as sensitive metadata. Missing overwrite data never implies an empty list. Recreation is not a full backup or an effective-permission guarantee.
+
 ## Native approval boundary
 
 Registered tools escalate sensitive operations through the host's approval gate at the handler boundary. The plugin binds the rule key to exact arguments and role permission evidence, rechecks scope after approval, and never accepts model-supplied approval flags. Explicit host policy is evaluated by the native gate, including YOLO and approvals.mode: off. Without explicit host authorization, unavailable interactive contexts remain blocked. Scope, validation and Discord permissions still apply. See [native approvals](docs/approvals.md) for the supported operations and compatibility boundary.
