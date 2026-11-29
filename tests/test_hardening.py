@@ -242,7 +242,7 @@ class Response(io.BytesIO):
  ("NaN",b'{"retry_after":0.25}',0.25),
 ])
 def test_round_15_valid_delays(plugin,header,body,expected):
-    with patch.object(plugin.urllib.request,"urlopen",side_effect=[http_error(header,body),Response(b'{"ok":true}')]) as net, patch.object(plugin.time,"sleep") as sleep:
+    with patch.object(plugin,"_urlopen",side_effect=[http_error(header,body),Response(b'{"ok":true}')]) as net, patch.object(plugin.time,"sleep") as sleep:
         assert plugin._discord_request("GET","/channels/1","fixture-token")=={"ok":True}
         sleep.assert_called_once_with(expected)
         assert net.call_count==2
@@ -252,7 +252,7 @@ def test_round_15_valid_delays(plugin,header,body,expected):
  ("-1",b'{}',None),("inf",b'{}',None),("invalid",b'{}',None),
 ])
 def test_round_15_never_retry_early(plugin,header,body,delay):
-    with patch.object(plugin.urllib.request,"urlopen",side_effect=http_error(header,body)) as net, patch.object(plugin.time,"sleep") as sleep:
+    with patch.object(plugin,"_urlopen",side_effect=http_error(header,body)) as net, patch.object(plugin.time,"sleep") as sleep:
         with pytest.raises(plugin.DiscordAPIError) as err:
             plugin._discord_request("GET","/channels/1","fixture-token")
         assert err.value.retry_after==delay
@@ -262,7 +262,7 @@ def test_round_15_never_retry_early(plugin,header,body,delay):
 def test_round_15_upload_retry(plugin,tmp_path):
     file=tmp_path/"example.txt"
     file.write_bytes(b"hello")
-    with patch.object(plugin.urllib.request,"urlopen",side_effect=[http_error("0"),Response(b'{"id":"2"}')]) as net, patch.object(plugin.time,"sleep"):
+    with patch.object(plugin,"_urlopen",side_effect=[http_error("0"),Response(b'{"id":"2"}')]) as net, patch.object(plugin.time,"sleep"):
         assert plugin._discord_upload_file("POST","/channels/1/messages","fixture-token",{},str(file))=={"id":"2"}
         assert net.call_count==2
         assert net.call_args_list[0].args[0].data==net.call_args_list[1].args[0].data
@@ -273,7 +273,7 @@ def test_round_15_upload_retry(plugin,tmp_path):
 def test_round_16_filename_control_characters(plugin,tmp_path):
     file=tmp_path/"bad\r\nheader.txt"
     file.write_bytes(b"hello")
-    with patch.object(plugin.urllib.request,"urlopen") as net:
+    with patch.object(plugin,"_urlopen") as net:
         with pytest.raises(ValueError,match="filename"):
             plugin._discord_upload_file("POST","/channels/1/messages","fixture-token",{},str(file))
         net.assert_not_called()
@@ -281,7 +281,7 @@ def test_round_16_filename_control_characters(plugin,tmp_path):
 def test_round_16_quote_in_filename(plugin,tmp_path):
     file=tmp_path/'report"draft.txt'
     file.write_bytes(b"hello")
-    with patch.object(plugin.urllib.request,"urlopen",return_value=Response(b'{"id":"2"}')) as net:
+    with patch.object(plugin,"_urlopen",return_value=Response(b'{"id":"2"}')) as net:
         plugin._discord_upload_file("POST","/channels/1/messages","fixture-token",{},str(file))
         assert b'filename="report\\"draft.txt"' in net.call_args.args[0].data
 
@@ -293,8 +293,17 @@ def test_round_16_bounded_read_even_if_metadata_changes(plugin,tmp_path,monkeypa
     def old_metadata(fd):
         from types import SimpleNamespace
         return SimpleNamespace(st_mode=original(fd).st_mode,st_size=1)
-    with patch.object(plugin.os,"fstat",side_effect=old_metadata), patch.object(plugin.os.path,"getsize",return_value=1), patch.object(plugin.urllib.request,"urlopen") as net:
+    with patch.object(plugin.os,"fstat",side_effect=old_metadata), patch.object(plugin.os.path,"getsize",return_value=1), patch.object(plugin,"_urlopen") as net:
         with pytest.raises(ValueError,match="exceeds"):
             plugin._discord_upload_file("POST","/channels/1/messages","fixture-token",{},str(file))
         net.assert_not_called()
+
+
+
+
+def test_round_17_redirects_denied(plugin):
+    req=plugin.urllib.request.Request("https://discord.com/api/v10/channels/1",headers={"Authorization":"Bot fixture-token"})
+    handler=getattr(plugin,"_RejectRedirect",plugin.urllib.request.HTTPRedirectHandler)()
+    for code in (301,302,303,307,308):
+        assert handler.redirect_request(req,None,code,"redirect",{},"https://example.invalid/collect") is None
 

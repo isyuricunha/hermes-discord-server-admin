@@ -36,7 +36,7 @@ def discord(monkeypatch):
         return Response(json.dumps(response).encode())
 
     monkeypatch.setattr(plugin, "_get_bot_token", lambda: "fixture-token")
-    monkeypatch.setattr(plugin.urllib.request, "urlopen", urlopen)
+    monkeypatch.setattr(plugin, "_urlopen", urlopen)
     return plugin, sent, responses
 
 

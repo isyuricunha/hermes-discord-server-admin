@@ -182,9 +182,19 @@ def _retry_delay(headers: Any, body: str) -> float | None:
     return max(delays) if delays else None
 
 
+class _RejectRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def _urlopen(req: urllib.request.Request, *, timeout: int):
+    # The authenticated API has a fixed origin. Never follow redirects.
+    return urllib.request.build_opener(_RejectRedirect()).open(req, timeout=timeout)
+
+
 def _execute_request(req: urllib.request.Request, *, retried: bool = False) -> Any:
     try:
-        with urllib.request.urlopen(req, timeout=_TIMEOUT) as resp:
+        with _urlopen(req, timeout=_TIMEOUT) as resp:
             if resp.status == 204:
                 return None
             raw = resp.read(_RESPONSE_BODY_MAX_BYTES + 1)

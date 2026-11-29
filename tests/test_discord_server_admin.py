@@ -456,7 +456,7 @@ class TestUploadFile:
             captured["data"] = req.data
             return _FakeResp()
 
-        monkeypatch.setattr(dsa.urllib.request, "urlopen", _fake_urlopen)
+        monkeypatch.setattr(dsa, "_urlopen", _fake_urlopen)
         result = dsa._discord_upload_file("POST", "/channels/1/messages", "tok", {"content": "hi"}, str(f))
         assert result["id"] == "42"
         assert b"chart.png" in captured["data"]
@@ -658,7 +658,7 @@ class TestRateLimitRetry:
             resp.__exit__ = lambda s, *a: False
             return resp
 
-        with patch.object(dsa.urllib.request, "urlopen", side_effect=fake_urlopen), patch.object(dsa.time, "sleep"):
+        with patch.object(dsa, "_urlopen", side_effect=fake_urlopen), patch.object(dsa.time, "sleep"):
             result = dsa._discord_request("GET", "/guilds/1/channels", "tok")
         assert result == {"ok": True}
         assert call_count["n"] == 2
