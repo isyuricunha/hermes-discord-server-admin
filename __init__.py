@@ -298,15 +298,11 @@ def _resolve_color(value: Any) -> Optional[int]:
     """Accept '#RRGGBB', 'RRGGBB', or an int; return Discord's int color."""
     if value is None:
         return None
-    if isinstance(value, int):
+    if type(value) is int and 0 <= value <= 0xFFFFFF:
         return value
-    if isinstance(value, str):
-        s = value.strip().lstrip("#")
-        try:
-            return int(s, 16)
-        except ValueError:
-            return None
-    return None
+    if isinstance(value, str) and re.fullmatch(r"#?[0-9a-fA-F]{6}", value.strip()):
+        return int(value.strip().lstrip("#"), 16)
+    raise ValueError("color must be a six-digit hex color or integer from 0 to 16777215.")
 
 
 def _resolve_permissions(names: Optional[List[str]], raw: Optional[int]) -> Optional[str]:
@@ -1169,7 +1165,7 @@ _ROLES_MEMBERS_SCHEMA = {
             "role_id": {"type": "string"},
             "user_id": {"type": "string"},
             "name": {"type": "string"},
-            "color": {"type": "string", "description": "Hex color, e.g. '#5865F2'"},
+            "color": {"type": ["string", "integer"], "description": "Six-digit hex color, e.g. '#5865F2', or RGB integer"},
             "permissions": {"type": "array", "items": {"type": "string"}},
             "raw_permissions": {"type": "integer"},
             "hoist": {"type": "boolean"},

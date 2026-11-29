@@ -47,8 +47,9 @@ class TestResolveColor:
     def test_int_passthrough(self):
         assert dsa._resolve_color(123456) == 123456
 
-    def test_invalid_returns_none(self):
-        assert dsa._resolve_color("not-a-color") is None
+    def test_invalid_color_rejected(self):
+        with pytest.raises(ValueError, match="color"):
+            dsa._resolve_color("not-a-color")
 
     def test_none_returns_none(self):
         assert dsa._resolve_color(None) is None

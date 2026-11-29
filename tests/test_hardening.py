@@ -159,3 +159,12 @@ def test_round_09_positions(plugin,roles,action,positions):
         assert "error" in call(plugin,action,roles=roles,guild_id="1",positions=positions,dry_run=True)
         request.assert_not_called()
 
+
+
+
+@pytest.mark.parametrize("color",["not-color","#FFF","#1234567","##123456",-1,16777216,True])
+def test_round_10_invalid_colors(plugin,color):
+    with patch.object(plugin,"_discord_request") as request:
+        assert "color" in call(plugin,"create_role",roles=True,guild_id="1",name="helper",color=color)["error"]
+        request.assert_not_called()
+
