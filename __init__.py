@@ -47,6 +47,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import os
 import time
 import urllib.error
@@ -526,11 +527,29 @@ def _create_thread(args: dict[str, Any], token: str) -> str:
         return _unconfirmed_thread_write(receipt, exc, permission)
 
 
+def _validate_target_ids(args: dict[str, Any]) -> None:
+    for key in ("guild_id", "channel_id", "role_id", "user_id", "target_id",
+                "webhook_id", "message_id", "reply_to_message_id", "category_id",
+                "archive_category_id"):
+        if key in args and args[key] is not None and not _is_snowflake(args[key]):
+            raise ValueError(f"{key} must be a Discord snowflake string.")
+    if "invite_code" in args and (
+        not isinstance(args["invite_code"], str)
+        or not re.fullmatch(r"[A-Za-z0-9_-]{1,100}", args["invite_code"])
+    ):
+        raise ValueError("invite_code must be a single Discord invite code.")
+
+
 def _channels_handler(args: Dict[str, Any], **_kw: Any) -> str:
     action = str(args.get("action") or "").strip()
     token = _get_bot_token()
     if not token:
         return tool_error("DISCORD_BOT_TOKEN not set.")
+
+    try:
+        _validate_target_ids(args)
+    except ValueError as exc:
+        return tool_error(str(exc))
 
     try:
         if action == "get_channel":
@@ -764,6 +783,11 @@ def _roles_members_handler(args: Dict[str, Any], **_kw: Any) -> str:
     token = _get_bot_token()
     if not token:
         return tool_error("DISCORD_BOT_TOKEN not set.")
+
+    try:
+        _validate_target_ids(args)
+    except ValueError as exc:
+        return tool_error(str(exc))
 
     try:
         if action == "list_roles":
