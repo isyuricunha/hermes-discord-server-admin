@@ -1086,7 +1086,17 @@ def _channels_impl(args: Dict[str, Any], **_kw: Any) -> str:
             path = f"/channels/{args['channel_id']}/messages/{args['message_id']}"
             if args.get("dry_run"):
                 return tool_result(dry_run=True, method="PATCH", path=path, body=body)
-            msg = _discord_request("PATCH", path, token, body)
+            try:
+                msg = _discord_request("PATCH", path, token, body)
+            except (OSError, HTTPException, json.JSONDecodeError, UnicodeError):
+                return tool_error("Discord did not confirm message editing. Inspect the message before retrying.",
+                                  retry_safe=False, message_id=args["message_id"], channel_id=args["channel_id"])
+            except DiscordAPIError as exc:
+                if exc.status >= 500:
+                    return tool_error("Discord did not confirm message editing. Inspect the message before retrying.",
+                                      retry_safe=False, http_status=exc.status,
+                                      message_id=args["message_id"], channel_id=args["channel_id"])
+                raise
             return _message_receipt(msg, args["channel_id"], args["message_id"])
 
         if action == "delete_message":

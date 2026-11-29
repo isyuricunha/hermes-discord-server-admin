@@ -567,3 +567,23 @@ def test_round_28_mutation_matrix_covers_schema(plugin):
     roles=set(plugin._ROLES_MEMBERS_SCHEMA["parameters"]["properties"]["action"]["enum"])
     assert set(_CHANNEL_DRY_RUNS) == channels-{"list_channels","list_categories","list_channel_permissions","get_channel","list_webhooks","list_messages","list_active_threads","list_archived_threads","list_thread_members","list_forum_tags","list_reaction_users"}
     assert set(_ROLE_DRY_RUNS) == roles-{"list_roles","member_info","list_invites","list_audit_log","inspect_permissions","inspect_hierarchy","inspect_capabilities","list_automod_rules","get_automod_rule","list_scheduled_events","get_scheduled_event","list_event_users","list_bans","get_ban","audit_server_security","analyze_server","export_server_structure","plan_server_structure"}
+
+
+@pytest.mark.parametrize("status",[None,500,502])
+def test_edit_message_uncertain_response_requires_readback(plugin,status):
+    failure=TimeoutError("private-fixture") if status is None else plugin.DiscordAPIError(status,"private-fixture")
+    with patch.object(plugin,"_discord_request",side_effect=failure) as req:
+        result=call(plugin,"edit_message",channel_id="1",message_id="2",content="hello")
+    assert result["retry_safe"] is False
+    assert "success" not in result and "private-fixture" not in result["error"]
+    assert result["message_id"]=="2" and result["channel_id"]=="1"
+    if status is not None:
+        assert result["http_status"]==status
+    req.assert_called_once()
+
+
+def test_edit_message_definitive_error_is_not_uncertain(plugin):
+    with patch.object(plugin,"_discord_request",side_effect=plugin.DiscordAPIError(403,'{"code":50013}')):
+        result=call(plugin,"edit_message",channel_id="1",message_id="2",content="hello")
+    assert result["http_status"]==403 and result["discord_code"]==50013
+    assert "retry_safe" not in result

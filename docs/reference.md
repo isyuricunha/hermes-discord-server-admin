@@ -148,6 +148,8 @@ For example, send an image inside a rich embed together with a separate report:
 }
 ```
 
+Discord may represent an image used by an embed only in the returned embed image rather than in the ordinary attachments array. Verify both the embed image and separate attachments when checking a send result.
+
 Filenames must be distinct. An embedded attachment reference must match the uploaded basename exactly, use a supported image extension (JPG, JPEG, PNG, WebP or GIF), and contain no spaces, path separators, query or fragment delimiters. File content and final rendering are checked by Discord, not by an image decoder in the plugin.
 
 Dry runs include attachment metadata but do not read or verify file existence, file sizes or upload-root access. The optional upload_roots policy is checked for every file during execution. Remote URLs are never fetched. Adding or replacing files on an existing message and uploading files as thread starter content are not supported; send a separate message to the thread instead.
