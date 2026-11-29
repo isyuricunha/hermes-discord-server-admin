@@ -209,6 +209,8 @@ Start a new session after updating Python tools. See [releases](https://github.c
 
 ## Development
 
+See [live integration validation](docs/live-validation.md) for the controlled real-Discord checks and the opt-in read-only smoke test. Standard automated tests do not contact Discord.
+
 From a checkout of this repository, in a Python virtual environment:
 
 ```bash
