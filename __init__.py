@@ -544,7 +544,7 @@ def _validate_common_fields(args: dict[str, Any]) -> None:
             raise ValueError(f"{field} must be a boolean.")
     for field, lower, upper in (
         ("limit", 1, 100), ("slowmode_seconds", 0, 21600),
-        ("position", 0, None), ("user_limit", 0, 99),
+        ("position", 0, None), ("user_limit", 0, 10000),
         ("bitrate", 8000, None), ("max_age", 0, 604800),
         ("max_uses", 0, 100), ("delete_message_seconds", 0, 604800),
     ):
@@ -622,6 +622,8 @@ def _channels_handler(args: Dict[str, Any], **_kw: Any) -> str:
             ch_type = _CHANNEL_TYPES.get(str(args.get("type", "text")).lower())
             if ch_type is None:
                 return tool_error(f"Unknown channel type {args.get('type')!r}. Valid: {list(_CHANNEL_TYPES)}")
+            if ch_type == 2 and (args.get("user_limit") or 0) > 99:
+                return tool_error("user_limit exceeds 99 for a voice channel.")
             body: Dict[str, Any] = {"name": args["name"], "type": ch_type}
             for key, src in (
                 ("parent_id", "category_id"), ("topic", "topic"), ("position", "position"),

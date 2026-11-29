@@ -129,7 +129,7 @@ def test_round_07_null_id(plugin,action,roles,field):
     ("list_audit_log",True,{"limit":-1}),("list_audit_log",True,{"limit":True}),
     ("create_channel",False,{"slowmode_seconds":21601}),("create_channel",False,{"slowmode_seconds":-1}),
     ("create_channel",False,{"nsfw":"false"}),("update_channel",False,{"position":-1}),
-    ("create_channel",False,{"bitrate":7999}),("create_channel",False,{"user_limit":100}),
+    ("create_channel",False,{"bitrate":7999}),("create_channel",False,{"user_limit":10001}),
     ("update_channel",False,{"default_auto_archive_duration":90}),
     ("create_invite",True,{"max_age":604801}),("create_invite",True,{"max_uses":101}),
     ("create_invite",True,{"temporary":"false"}),("create_role",True,{"hoist":"false"}),
@@ -181,4 +181,18 @@ def test_round_11_mutually_exclusive_cursors(plugin):
     with patch.object(plugin,"_discord_request") as request:
         assert "error" in call(plugin,"list_messages",channel_id="1",before="2",after="3")
         request.assert_not_called()
+
+
+
+
+def test_round_12_stage_limit(plugin):
+    r=call(plugin,"create_channel",guild_id="1",name="stage",type="stage",user_limit=10000,dry_run=True)
+    assert r["body"]["user_limit"]==10000
+
+def test_round_12_voice_limit(plugin):
+    r=call(plugin,"create_channel",guild_id="1",name="voice",type="voice",user_limit=100,dry_run=True)
+    assert "user_limit" in r["error"]
+
+def test_round_12_update_stage_limit(plugin):
+    assert call(plugin,"update_channel",channel_id="1",user_limit=10000,dry_run=True)["body"]["user_limit"]==10000
 
