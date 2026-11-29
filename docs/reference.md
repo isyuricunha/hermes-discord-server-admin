@@ -12,7 +12,7 @@ Both tools accept an `action` and the arguments for that action. All Discord IDs
 |---|---|
 | `list_channels(guild_id)` | List all channels |
 | `list_categories(guild_id)` | List categories only |
-| `get_channel(channel_id)` | Read one guild channel or thread. Includes its type and parent, plus tag options and the tag requirement for forum and media channels. |
+| `get_channel(channel_id)` | Read one guild channel or thread. Includes type and parent, forum/media tag options, and thread state when available. |
 | `create_category(guild_id, name, position?)` | Create a category |
 | `create_channel(guild_id, name, type, category_id?, topic?, position?, nsfw?, slowmode_seconds?, bitrate?, user_limit?, default_auto_archive_duration?)` | Create a channel (`text`, `voice`, `category`, `announcement`, `forum`, `stage`, `media`) |
 | `update_channel(channel_id, name?, topic?, category_id?, position?, nsfw?, slowmode_seconds?, bitrate?, user_limit?, default_auto_archive_duration?)` | Rename, move, retopic, reposition, set voice/text-specific fields |
@@ -29,6 +29,13 @@ Both tools accept an `action` and the arguments for that action. All Discord IDs
 | `edit_message(channel_id, message_id, content)` | Edit this bot's own prior message; mentions are disabled |
 | `delete_message(channel_id, message_id)` | Delete a message |
 | `list_messages(channel_id, limit?, before?, after?, around?)` | Read channel history (1-100 messages, default 20). Includes author IDs and edit timestamps. Use at most one of before, after or around for pagination. |
+
+| `list_active_threads(guild_id)` | List active threads returned by Discord in the guild. |
+| `list_archived_threads(channel_id, archive_mode?, archive_before? or before?, limit?)` | List archived threads and pagination cursor. |
+| `update_thread(channel_id, name?, archived?, locked?, invitable?, auto_archive_duration?, slowmode_seconds?)` | Modify thread state and settings. |
+| `list_thread_members(channel_id, after?, limit?)` | List member IDs and join timestamps, paginated. |
+| `join_thread(channel_id)`, `leave_thread(channel_id)` | Join or leave as the current bot. |
+| `add_thread_member(channel_id, user_id)`, `remove_thread_member(channel_id, user_id)` | Change another user's thread membership. |
 
 ### `discord_roles_members`
 
@@ -100,6 +107,20 @@ If a thread ID is already returned, inspect its messages before deciding
 whether to send the starter text separately.
 
 Threads and forum posts accept `auto_archive_duration` (60, 1440, 4320 or 10080 minutes) and `slowmode_seconds` (0 to 21600). These values are included in dry-run previews.
+
+## Manage threads
+
+Use `discord_channels` for thread lifecycle and membership. No extra plugin configuration is required. The Discord API determines which threads and membership information the bot can access.
+
+- `list_active_threads` takes a guild ID. Discord returns the active thread collection.
+- `list_archived_threads` takes the parent channel ID. The default `archive_mode: public` and the `private` mode use `archive_before` (an ISO 8601 timestamp with timezone). The `joined_private` mode uses `before` (a thread ID). All modes accept a limit from 1 to 100, default 50. When `has_more` is true, use `next_before` as the next cursor of the same mode.
+- `update_thread` takes a thread ID, not its parent. Set `archived: true` to archive, `archived: false` to reopen, `locked` to lock or unlock, or change name, slowmode and automatic archive duration. Private threads additionally support `invitable`. Archived threads must explicitly be reopened in the same update before other settings can change. The plugin does not silently reopen a thread.
+- Membership changes require an unarchived thread. Join and leave affect the bot; add and remove use an explicit user ID.
+- `list_thread_members` uses API v10 pagination with `with_member=true`, returning only user IDs and join timestamps. Use `next_after` for the next page when present. Discord may restrict this endpoint based on privileged member intent access.
+
+Mutations support offline dry runs. Execution verifies the target thread and update receipts. If an update is unconfirmed, inspect the thread using `get_channel` before retrying. A channel allowlist does not grant access to its child threads; guild-wide active listings and parent-wide archive listings require guild-level scope.
+
+See Discord's [channel API](https://docs.discord.com/developers/resources/channel) and [guild API](https://docs.discord.com/developers/resources/guild#list-active-guild-threads).
 
 ## Inspect permissions
 

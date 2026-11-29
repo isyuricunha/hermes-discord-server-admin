@@ -58,6 +58,7 @@ from .permissions import PERMISSION_BITS, decode_permissions
 from .scope import ACTIONS as SCOPED_ACTIONS, READ_ACTIONS, Scope, ScopeError, is_snowflake as _is_snowflake
 from .hierarchy import Hierarchy, HierarchyError, HierarchyBlocked, PREFLIGHT_ACTIONS
 from .capabilities import discover, CapabilityError
+from .thread_management import ACTIONS as THREAD_ACTIONS, execute as manage_thread, ThreadError
 
 logger = logging.getLogger(__name__)
 _rate_limits = RateLimits(clock=time.monotonic)
@@ -477,6 +478,15 @@ def _get_channel(args: dict[str, Any], token: str) -> str:
     summary = _channel_summary(channel)
     summary["type"] = _THREAD_TYPE_NAMES.get(channel["type"], summary["type"])
     summary["guild_id"] = channel["guild_id"]
+    if channel["type"] in (10, 11, 12):
+        metadata = channel.get("thread_metadata")
+        if isinstance(metadata, dict):
+            summary["thread_metadata"] = {
+                key: metadata[key] for key in ("archived", "locked", "archive_timestamp",
+                    "auto_archive_duration", "invitable") if key in metadata
+            }
+        summary["applied_tags"] = channel.get("applied_tags", [])
+        summary["slowmode_seconds"] = channel.get("rate_limit_per_user")
     if summary["type"] in ("forum", "media"):
         summary["available_tags"] = _available_thread_tags(channel)
         summary["requires_tag"] = _requires_thread_tag(channel)
@@ -740,6 +750,13 @@ def _channels_impl(args: Dict[str, Any], **_kw: Any) -> str:
 
         if action == "create_thread":
             return _create_thread(args, token)
+
+        if action in THREAD_ACTIONS:
+            try:
+                return tool_result(**manage_thread(action, args,
+                    lambda verb, route, *body: _discord_request(verb, route, token, *body)))
+            except ThreadError as exc:
+                return tool_error(str(exc))
 
         if action == "list_channels":
             channels = _discord_request("GET", f"/guilds/{args['guild_id']}/channels", token)
@@ -1333,6 +1350,10 @@ _CHANNELS_SCHEMA = {
         "set_channel_permission(channel_id, target_id, target_type, allow, deny), "
         "remove_channel_permission(channel_id, target_id), list_channel_permissions(channel_id), "
         "create_webhook(channel_id, name), list_webhooks(channel_id), delete_webhook(webhook_id), "
+        "list_active_threads(guild_id), list_archived_threads(channel_id, archive_mode?, archive_before? or before?, limit?), "
+        "update_thread(channel_id, name?, archived?, locked?, invitable?, auto_archive_duration?, slowmode_seconds?), "
+        "list_thread_members(channel_id, after?, limit?), join_thread(channel_id), leave_thread(channel_id), "
+        "add_thread_member(channel_id, user_id), remove_thread_member(channel_id, user_id), "
         "create_thread(channel_id, name, type, content?, message_id?, applied_tags?, auto_archive_duration?, slowmode_seconds?) "
         "[creates a public thread or a forum/media post; use get_channel to verify the parent type first. "
         "Forum/media posts require text content and may require tags. Announcement threads require "
@@ -1362,6 +1383,8 @@ _CHANNELS_SCHEMA = {
                     "set_channel_permission", "remove_channel_permission",
                     "create_webhook", "list_webhooks", "delete_webhook",
                     "create_thread", "send_message", "edit_message", "delete_message", "list_messages",
+                    "list_active_threads", "list_archived_threads", "update_thread", "list_thread_members",
+                    "join_thread", "leave_thread", "add_thread_member", "remove_thread_member",
                 ],
             },
             "guild_id": {"type": "string"},
@@ -1377,6 +1400,12 @@ _CHANNELS_SCHEMA = {
             "user_limit": {"type": "integer", "description": "Voice channel max occupants, 0 = unlimited"},
             "default_auto_archive_duration": {"type": "integer", "enum": [60, 1440, 4320, 10080]},
             "auto_archive_duration": {"type": "integer", "enum": [60, 1440, 4320, 10080], "description": "create_thread: inactivity minutes before auto-archive"},
+            "archive_mode": {"type": "string", "enum": ["public", "private", "joined_private"]},
+            "archive_before": {"type": "string", "description": "ISO 8601 timestamp with timezone for public/private archives"},
+            "archived": {"type": "boolean", "description": "update_thread: false reopens a thread"},
+            "locked": {"type": "boolean"},
+            "invitable": {"type": "boolean", "description": "Private thread member invitation setting"},
+            "user_id": {"type": "string", "description": "Thread membership target"},
             "archive_category_id": {"type": "string"},
             "prefix": {"type": "string"},
             "positions": {

@@ -506,6 +506,11 @@ _CHANNEL_DRY_RUNS = {
     "edit_message": {"channel_id":"1","message_id":"2","content":"test"},
     "delete_message": {"channel_id":"1","message_id":"2"},
     "create_thread": {"channel_id":"1","type":"text","name":"test"},
+    "update_thread": {"channel_id":"1","archived":True},
+    "join_thread": {"channel_id":"1"},
+    "leave_thread": {"channel_id":"1"},
+    "add_thread_member": {"channel_id":"1","user_id":"2"},
+    "remove_thread_member": {"channel_id":"1","user_id":"2"},
 }
 _ROLE_DRY_RUNS = {
     "reorder_roles": {"guild_id":"1","positions":[{"id":"2","position":0}]},
@@ -539,5 +544,5 @@ def test_round_28_all_mutations_preview_without_network_or_file_reads(plugin,rol
 def test_round_28_mutation_matrix_covers_schema(plugin):
     channels=set(plugin._CHANNELS_SCHEMA["parameters"]["properties"]["action"]["enum"])
     roles=set(plugin._ROLES_MEMBERS_SCHEMA["parameters"]["properties"]["action"]["enum"])
-    assert set(_CHANNEL_DRY_RUNS) == channels-{"list_channels","list_categories","list_channel_permissions","get_channel","list_webhooks","list_messages"}
+    assert set(_CHANNEL_DRY_RUNS) == channels-{"list_channels","list_categories","list_channel_permissions","get_channel","list_webhooks","list_messages","list_active_threads","list_archived_threads","list_thread_members"}
     assert set(_ROLE_DRY_RUNS) == roles-{"list_roles","member_info","list_invites","list_audit_log","inspect_permissions","inspect_hierarchy","inspect_capabilities"}

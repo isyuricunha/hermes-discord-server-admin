@@ -37,7 +37,7 @@ All IDs are examples. Use your own IDs, quoted as strings.
 
 Guild-scoped actions use the guild in their REST path. Channel-scoped actions verify channel identity and guild ownership with Discord. Webhook deletion and invite revocation first resolve the corresponding resource to its actual channel; caller-supplied guild or channel claims are not trusted. Channel moves verify the destination is an authorized category in the same guild.
 
-When a channel allowlist is present, IDs are matched exactly. Listing guild-wide resources, guild-wide mutations, creating channels or threads, deleting channels, changing permission overwrites, changing channel positions, and mutating categories are denied. These operations can affect other channels or create resources not in the allowlist. Use a guild-level scope plus an appropriate action allowlist when you need these operations. A thread is a distinct channel and needs its own ID in a channel allowlist.
+When a channel allowlist is present, IDs are matched exactly. Listing guild-wide resources, parent-wide archived threads, guild-wide mutations, creating channels or threads, deleting channels, changing permission overwrites, changing channel positions, and mutating categories are denied. These operations can affect other channels or create resources not in the allowlist. Use a guild-level scope plus an appropriate action allowlist when you need these operations. A thread is a distinct channel and needs its own ID in a channel allowlist.
 
 The guild/channel scope applies to reads and writes, including calls with a misleading `dry_run` value on read actions. Action allowlists also apply to previews.
 
