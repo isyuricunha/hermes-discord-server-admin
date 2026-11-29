@@ -17,7 +17,7 @@ It adds two tools to Hermes through its public plugin API. Your existing Discord
 | Channels and categories | List, create, rename, move, reorder, archive, and delete channels. |
 | Threads and forums | Create public threads and forum or media posts, including required tags, starter messages, slowmode, and automatic archive duration. |
 | Messages | Read paginated history with author IDs, send, edit, delete, reply, attach a local file, and mention selected users or roles. Message creation supports nonce deduplication. |
-| Roles and permissions | Create, edit, reorder, assign, and remove roles; manage channel permission overwrites and inspect permissions calculated by Discord. |
+| Roles and permissions | Create, edit, reorder, assign, and remove roles; manage channel permission overwrites, inspect permissions calculated by Discord, and diagnose role hierarchy. |
 | Members and moderation | Inspect members, set or clear nicknames and timeouts, kick, and ban. Role and member mutations support audit reasons. |
 | Invites, webhooks, and auditing | Create, list, and revoke invites; manage webhooks; inspect the server audit log. |
 
@@ -119,6 +119,19 @@ discord_server_admin:
 
 Replace the example IDs with your own Discord snowflakes. Each allowlist is optional; omitted lists impose no additional restriction, while an empty list denies access. Lists are intersected, not combined. The plugin verifies actual resource ownership before scoped execution. See [scope policy](docs/scope.md) for conservative channel-level restrictions and interaction with native Hermes tools.
 
+### Optional hierarchy checks
+
+No extra permission lists or approval steps are required to use the plugin. Ask the agent to inspect its role hierarchy before an administrative operation whenever useful. The `inspect_hierarchy` action is available without configuration.
+
+To automatically check known hierarchy restrictions before supported role and member mutations, optionally set:
+
+```yaml
+discord_server_admin:
+  hierarchy_preflight: true
+```
+
+The default is false, preserving the normal request flow. When enabled, the check reads live guild and member metadata and denies the operation if a known hierarchy restriction is found or the required metadata cannot be verified. It does not grant permissions or replace Discord's final checks. See the [hierarchy reference](docs/reference.md#inspect-hierarchy).
+
 ## Security
 
 - Grant the bot only the Discord permissions it needs. Its actual permissions and role hierarchy still determine which operations Discord accepts.
@@ -139,7 +152,7 @@ See [SECURITY.md](SECURITY.md) for the threat model and vulnerability reporting,
 | Upload rejected | Attach a local file no larger than 8 MiB. Remote URLs are not fetched. |
 | Thread creation fails | Check the parent type, required tags, and the returned `retry_safe` flag before retrying. |
 
-The plugin does not create private threads or manage forum tags. The read-only permission inspection uses Discord’s computed permissions endpoints; it does not automatically preflight every mutation. Role hierarchy and other operation-specific restrictions still apply, and dry runs cannot establish whether Discord will accept a request.
+The plugin does not create private threads or manage forum tags. The read-only permission inspection uses Discord’s computed permissions endpoints; automatic hierarchy preflight is optional and covers only supported role and member mutations. Role hierarchy and other operation-specific restrictions still apply, and dry runs cannot establish whether Discord will accept a request.
 
 ## Update
 

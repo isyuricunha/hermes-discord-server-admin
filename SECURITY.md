@@ -48,11 +48,11 @@ The HTTP client refuses authenticated redirects and avoids exposing raw API erro
 - A malicious/compromised Hermes core or a malicious co-installed
   plugin with equal or greater privilege.
 - A local process able to change allowed directories concurrently. The optional attachment restriction is not a filesystem sandbox. Keep credentials outside allowed directories.
-- The bot's own Discord role hierarchy and permissions. Discord
-  itself enforces that the bot's role must sit above any role it
-  manages, and that the bot actually holds the permission it's trying
-  to exercise. This plugin does not pre-check that; a 403 comes back
-  from Discord and is enriched with a hint, not prevented locally.
+- The bot's own Discord role hierarchy and permissions. Discord remains
+  authoritative. Read-only hierarchy inspection and optional preflight
+  detect known blockers; they cannot guarantee that a mutation will
+  succeed. Preflight is disabled by default, and live permissions or
+  role positions can change between requests.
 - Operator error: if you add `delete_channel` (or the other three) to
   `destructive_actions`, an agent that calls that action *will*
   execute it for real, subject only to Discord's own permission

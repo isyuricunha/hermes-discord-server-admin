@@ -36,6 +36,7 @@ Both tools accept an `action` and the arguments for that action. All Discord IDs
 |---|---|
 | `list_roles(guild_id)` | List roles |
 | `inspect_permissions(guild_id? or channel_id?, user_id? or role_id?, implicit?)` | Read computed Discord permissions. Omit the subject to inspect the current bot. |
+| `inspect_hierarchy(guild_id, role_id?, user_id?)` | Read bot rank and optional role/member hierarchy eligibility. |
 | `create_role(guild_id, name, color?, permissions?, hoist?, mentionable?)` | Create a role |
 | `update_role(guild_id, role_id, name?, color?, permissions?, hoist?, mentionable?)` | Edit a role, incl. recoloring |
 | `delete_role(guild_id, role_id)` | **Requires config opt-in** |
@@ -105,6 +106,18 @@ Use `discord_roles_members` with `action: inspect_permissions` and exactly one o
 
 The [guild](https://docs.discord.com/developers/resources/guild#get-guild-member-permissions) and [channel](https://docs.discord.com/developers/resources/channel#get-channel-member-permissions) REST endpoints perform the calculations. Results include the original bitfield, recognized permission names and unrecognized bits. Roles are evaluated with @everyone, not with any other member roles or member-specific overwrites. Channel permissions for threads use parent overwrites. The caller needs access to the relevant resource. A bitfield is not an authorization guarantee for a particular operation; role hierarchy, thread membership and state, and other contextual restrictions still matter.
 
+## Inspect hierarchy
+
+Use `discord_roles_members` with `action: inspect_hierarchy` and a guild ID. Optionally pass a role ID, a member ID, or both. Omitting both returns the bot's highest role and administrator status. The plugin reads the bot identity, guild role data, and relevant members through the official API. It does not mutate resources.
+
+Role results distinguish hierarchy eligibility for editing, assignment and deletion, including integration-managed roles and the default @everyone role. Member results distinguish moderation from timeout eligibility. Administrator status does not override the role hierarchy, and guild owners and administrators are exempt from timeouts.
+
+Optional `discord_server_admin.hierarchy_preflight: true` checks known hierarchy blockers before role updates, deletion, assignment, removal and reordering, and member updates, kicks and bans. The default is false; no permission enrollment is required. An enabled check denies operations when required metadata cannot be verified. Banning a confirmed nonmember is not blocked by member hierarchy alone. Dry runs remain offline.
+
+This is a diagnostic, not a complete permission simulation. For example, reordering can shift other roles, and the API determines the actual final ordering. Discord independently enforces effective permissions, operation-specific constraints and changes after the snapshot. The check does not grant permissions, and a positive result is not an authorization guarantee.
+
+See Discord's [permission hierarchy](https://docs.discord.com/developers/topics/permissions#permission-hierarchy) and [guild API](https://docs.discord.com/developers/resources/guild).
+
 ## Permission names
 
 Named grants accept the current Discord API v10 permission flags (see [permissions.py](../permissions.py) and the [official reference](https://docs.discord.com/developers/topics/permissions)). Use lowercase snake_case names. Unknown names and negative or non-integer raw bitfields are rejected. An explicit empty permission list clears role permissions. Raw integer bitfields (`raw_permissions`, `raw_allow`, `raw_deny`) are logged distinctly and allow newer flags to be specified before the name map is updated.
@@ -122,6 +135,6 @@ Named grants accept the current Discord API v10 permission flags (see [permissio
 | Mentions | `send_message` is deny-by-default on pings (`allowed_mentions.parse: []`); a target only gets pinged if its id is explicitly passed in `mention_user_ids`/`mention_role_ids`, so message text alone can never trigger `@everyone`/`@here` or an accidental ping. |
 | File uploads | Regular local files only, capped at 8 MiB. Optional `upload_roots` restricts attachments. Remote URLs are not fetched. |
 | Transport | Authenticated redirects are refused. API error results expose status and available Discord error code, not raw response bodies. |
-| Role hierarchy | Discord enforces this independently; the bot's own role must sit above any role it edits/assigns/deletes, or the API returns 403 regardless of this plugin's config. 403s are enriched with a hint pointing at the likely missing permission or hierarchy issue. |
+| Role hierarchy | Discord enforces this independently; the bot's own role must sit above any role it edits/assigns/deletes, or the API returns 403 regardless of this plugin's config. 403s are enriched with a hint pointing at the likely missing permission or hierarchy issue. Use the read-only hierarchy inspection or optional preflight to diagnose known blockers. |
 
 See the [security policy](../SECURITY.md) for the threat model and reporting instructions.

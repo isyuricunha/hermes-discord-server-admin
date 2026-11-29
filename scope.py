@@ -6,7 +6,7 @@ from typing import Any, TypeGuard
 READ_ACTIONS = frozenset({
     "list_channels", "list_categories", "get_channel", "list_channel_permissions",
     "list_webhooks", "list_messages", "list_roles", "member_info", "list_invites",
-    "list_audit_log", "inspect_permissions",
+    "list_audit_log", "inspect_permissions", "inspect_hierarchy",
 })
 CHANNEL_ACTIONS = frozenset({
     "get_channel", "list_channel_permissions", "update_channel", "archive_channel",
@@ -18,7 +18,7 @@ GUILD_ACTIONS = frozenset({
     "list_channels", "list_categories", "create_category", "create_channel",
     "reorder_channels", "list_roles", "reorder_roles", "member_info", "create_role",
     "update_role", "delete_role", "assign_role", "remove_role", "list_invites",
-    "list_audit_log", "update_member", "kick_member", "ban_member",
+    "list_audit_log", "update_member", "kick_member", "ban_member", "inspect_hierarchy",
 })
 INDIRECT_ACTIONS = frozenset({"delete_webhook", "revoke_invite"})
 ACTIONS = CHANNEL_ACTIONS | GUILD_ACTIONS | INDIRECT_ACTIONS | {"inspect_permissions"}

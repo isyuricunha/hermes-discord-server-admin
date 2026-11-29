@@ -56,6 +56,7 @@ from typing import Any, Dict, List, Optional
 from .rate_limits import RateLimits
 from .permissions import PERMISSION_BITS, decode_permissions
 from .scope import ACTIONS as SCOPED_ACTIONS, READ_ACTIONS, Scope, ScopeError, is_snowflake as _is_snowflake
+from .hierarchy import Hierarchy, HierarchyError, HierarchyBlocked, PREFLIGHT_ACTIONS
 
 logger = logging.getLogger(__name__)
 _rate_limits = RateLimits(clock=time.monotonic)
@@ -1083,6 +1084,22 @@ def _roles_members_impl(args: Dict[str, Any], **_kw: Any) -> str:
             return tool_error("reason must be a non-empty string of up to 512 characters.")
 
     def request(method: str, path: str, token: str, *body: Any) -> Any:
+        if method != "GET" and action in PREFLIGHT_ACTIONS:
+            enabled = _load_config().get("hierarchy_preflight", False)
+            if type(enabled) is not bool:
+                raise InputValidationError("hierarchy_preflight must be a boolean.")
+            if enabled:
+                hierarchy = Hierarchy(args["guild_id"],
+                    lambda verb, route: _discord_request(verb, route, token))
+                def nonmember(exc):
+                    if not isinstance(exc, DiscordAPIError) or exc.status != 404:
+                        return False
+                    try:
+                        payload = json.loads(exc.body)
+                    except (ValueError, TypeError):
+                        return False
+                    return isinstance(payload, dict) and payload.get("code") == 10007
+                hierarchy.check(action, args, body[0] if body else None, nonmember_ban=nonmember)
         if reason is None:
             return _discord_request(method, path, token, *body)
         return _discord_request(method, path, token, *body, reason=reason)
@@ -1095,6 +1112,13 @@ def _roles_members_impl(args: Dict[str, Any], **_kw: Any) -> str:
     try:
         if action == "inspect_permissions":
             return _inspect_permissions(args, token)
+
+        if action == "inspect_hierarchy":
+            guild_id = args.get("guild_id")
+            if not _is_snowflake(guild_id):
+                return tool_error("inspect_hierarchy requires guild_id.")
+            hierarchy = Hierarchy(guild_id, lambda verb, route: _discord_request(verb, route, token))
+            return tool_result(success=True, **hierarchy.inspect(args.get("role_id"), args.get("user_id")))
 
         if action == "list_roles":
             roles = request("GET", f"/guilds/{args['guild_id']}/roles", token)
@@ -1260,6 +1284,10 @@ def _roles_members_impl(args: Dict[str, Any], **_kw: Any) -> str:
 
         return tool_error(f"Unknown discord_roles_members action: {action}")
 
+    except HierarchyBlocked as exc:
+        return tool_error(str(exc), hierarchy_blocked=True)
+    except HierarchyError as exc:
+        return tool_error(str(exc))
     except KeyError as exc:
         return tool_error(f"Missing required argument: {exc}")
     except DiscordAPIError as exc:
@@ -1387,6 +1415,7 @@ _ROLES_MEMBERS_SCHEMA = {
         "Manage Discord roles (name, color, permissions, hoist, mentionable, ordering), "
         "invites, the audit log, and members (nickname, timeout, role assignment, kick, ban). "
         "Actions: list_roles(guild_id), inspect_permissions(guild_id or channel_id, user_id or role_id?, implicit?) [read computed Discord permissions; omit subject to inspect the current bot], "
+        "inspect_hierarchy(guild_id, role_id?, user_id?) [read bot rank and role/member eligibility; does not grant permissions], "
         "create_role(guild_id, name, color, permissions), "
         "update_role(guild_id, role_id, ...), delete_role(guild_id, role_id) [requires config "
         "opt-in], reorder_roles(guild_id, positions:[{id,position}]), "
@@ -1405,7 +1434,7 @@ _ROLES_MEMBERS_SCHEMA = {
             "action": {
                 "type": "string",
                 "enum": [
-                    "list_roles", "reorder_roles", "member_info", "inspect_permissions",
+                    "list_roles", "reorder_roles", "member_info", "inspect_permissions", "inspect_hierarchy",
                     "create_role", "update_role", "delete_role",
                     "assign_role", "remove_role",
                     "create_invite", "list_invites", "revoke_invite", "list_audit_log",
