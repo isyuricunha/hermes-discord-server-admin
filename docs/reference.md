@@ -35,6 +35,7 @@ Both tools accept an `action` and the arguments for that action. All Discord IDs
 | Action | Description |
 |---|---|
 | `list_roles(guild_id)` | List roles |
+| `inspect_permissions(guild_id? or channel_id?, user_id? or role_id?, implicit?)` | Read computed Discord permissions. Omit the subject to inspect the current bot. |
 | `create_role(guild_id, name, color?, permissions?, hoist?, mentionable?)` | Create a role |
 | `update_role(guild_id, role_id, name?, color?, permissions?, hoist?, mentionable?)` | Edit a role, incl. recoloring |
 | `delete_role(guild_id, role_id)` | **Requires config opt-in** |
@@ -98,18 +99,15 @@ whether to send the starter text separately.
 
 Threads and forum posts accept `auto_archive_duration` (60, 1440, 4320 or 10080 minutes) and `slowmode_seconds` (0 to 21600). These values are included in dry-run previews.
 
+## Inspect permissions
+
+Use `discord_roles_members` with `action: inspect_permissions` and exactly one of `guild_id` or `channel_id`. Provide a `user_id` or `role_id` (not both), or omit both to inspect the current bot. For a channel, optional `implicit: false` requests unmasked permissions; the default is true. Discord does not apply implicit masking to bot members.
+
+The [guild](https://docs.discord.com/developers/resources/guild#get-guild-member-permissions) and [channel](https://docs.discord.com/developers/resources/channel#get-channel-member-permissions) REST endpoints perform the calculations. Results include the original bitfield, recognized permission names and unrecognized bits. Roles are evaluated with @everyone, not with any other member roles or member-specific overwrites. Channel permissions for threads use parent overwrites. The caller needs access to the relevant resource. A bitfield is not an authorization guarantee for a particular operation; role hierarchy, thread membership and state, and other contextual restrictions still matter.
+
 ## Permission names
 
-`allow`/`deny`/`permissions` accept friendly names instead of raw
-bitfields: `create_instant_invite`, `kick_members`, `ban_members`,
-`administrator`, `manage_channels`, `manage_guild`, `add_reactions`,
-`view_audit_log`, `view_channel`, `send_messages`, `manage_messages`,
-`embed_links`, `attach_files`, `read_message_history`,
-`mention_everyone`, `use_external_emojis`, `connect`, `speak`,
-`mute_members`, `deafen_members`, `move_members`, `manage_roles`,
-`manage_webhooks`, `change_nickname`, `manage_nicknames`, `manage_guild_expressions`, `use_application_commands`, `request_to_speak`, `manage_events`, `manage_threads`, `create_public_threads`, `create_private_threads`, `use_external_stickers`, `send_messages_in_threads`, `moderate_members`, `create_guild_expressions`, `create_events`, `send_voice_messages`, `send_polls`, `pin_messages`, `bypass_slowmode`. A raw integer bitfield
-is also accepted (`raw_permissions`, `raw_allow`, `raw_deny`) for
-anything not in that list. Unknown names and negative or non-integer raw bitfields are rejected. An explicit empty permission list clears the corresponding role permissions. Raw bitfields are logged distinctly.
+Named grants accept the current Discord API v10 permission flags (see [permissions.py](../permissions.py) and the [official reference](https://docs.discord.com/developers/topics/permissions)). Use lowercase snake_case names. Unknown names and negative or non-integer raw bitfields are rejected. An explicit empty permission list clears role permissions. Raw integer bitfields (`raw_permissions`, `raw_allow`, `raw_deny`) are logged distinctly and allow newer flags to be specified before the name map is updated.
 
 ## Security model
 

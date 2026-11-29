@@ -54,6 +54,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, TypeGuard
 
 from .rate_limits import RateLimits
+from .permissions import PERMISSION_BITS, decode_permissions
 
 logger = logging.getLogger(__name__)
 _rate_limits = RateLimits(clock=time.monotonic)
@@ -85,53 +86,6 @@ _CHANNEL_TYPE_NAMES = {v: k for k, v in _CHANNEL_TYPES.items()}
 _THREAD_TYPE_NAMES = {10: "announcement_thread", 11: "public_thread", 12: "private_thread"}
 _REQUIRE_THREAD_TAG = 1 << 4
 
-# Common Discord permission bit flags, by lowercase snake_case name.
-# Not exhaustive (Discord has ~40) — covers what a server-organization
-# or moderation task realistically needs. See
-# https://discord.com/developers/docs/topics/permissions for the full list.
-PERMISSION_BITS: Dict[str, int] = {
-    "create_instant_invite": 1 << 0,
-    "kick_members": 1 << 1,
-    "ban_members": 1 << 2,
-    "administrator": 1 << 3,
-    "manage_channels": 1 << 4,
-    "manage_guild": 1 << 5,
-    "add_reactions": 1 << 6,
-    "view_audit_log": 1 << 7,
-    "view_channel": 1 << 10,
-    "send_messages": 1 << 11,
-    "manage_messages": 1 << 13,
-    "embed_links": 1 << 14,
-    "attach_files": 1 << 15,
-    "read_message_history": 1 << 16,
-    "mention_everyone": 1 << 17,
-    "use_external_emojis": 1 << 18,
-    "connect": 1 << 20,
-    "speak": 1 << 21,
-    "mute_members": 1 << 22,
-    "deafen_members": 1 << 23,
-    "move_members": 1 << 24,
-    "manage_roles": 1 << 28,
-    "manage_webhooks": 1 << 29,
-    "change_nickname": 1 << 26,
-    "manage_nicknames": 1 << 27,
-    "manage_guild_expressions": 1 << 30,
-    "use_application_commands": 1 << 31,
-    "request_to_speak": 1 << 32,
-    "manage_events": 1 << 33,
-    "manage_threads": 1 << 34,
-    "create_public_threads": 1 << 35,
-    "create_private_threads": 1 << 36,
-    "use_external_stickers": 1 << 37,
-    "send_messages_in_threads": 1 << 38,
-    "moderate_members": 1 << 40,
-    "create_guild_expressions": 1 << 43,
-    "create_events": 1 << 44,
-    "send_voice_messages": 1 << 46,
-    "send_polls": 1 << 49,
-    "pin_messages": 1 << 51,
-    "bypass_slowmode": 1 << 52,
-}
 
 
 # ---------------------------------------------------------------------------
@@ -1023,6 +977,51 @@ def _channels_handler(args: Dict[str, Any], **_kw: Any) -> str:
 # ---------------------------------------------------------------------------
 
 
+def _inspect_permissions(args: dict[str, Any], token: str) -> str:
+    guild_id, channel_id = args.get("guild_id"), args.get("channel_id")
+    if bool(guild_id) == bool(channel_id):
+        return tool_error("Provide exactly one of guild_id or channel_id.")
+    user_id, role_id = args.get("user_id"), args.get("role_id")
+    if user_id and role_id:
+        return tool_error("Provide at most one of user_id or role_id.")
+    implicit = args.get("implicit", True)
+    if "implicit" in args and (not channel_id or type(implicit) is not bool):
+        return tool_error("implicit must be a boolean and is only supported for channel permissions.")
+    current_bot = not user_id and not role_id
+    if current_bot:
+        identity = _discord_request("GET", "/users/@me", token)
+        if not isinstance(identity, dict) or not _is_snowflake(identity.get("id")):
+            return tool_error("Discord did not confirm the current bot identity.")
+        user_id = identity["id"]
+    subject_type = "role" if role_id else "member"
+    subject_id = role_id or user_id
+    scope = "channel" if channel_id else "guild"
+    resource_id = channel_id or guild_id
+    path = f"/{scope}s/{resource_id}/permissions/{subject_type}/{subject_id}"
+    if channel_id and "implicit" in args:
+        path += "?implicit=" + str(implicit).lower()
+    response = _discord_request("GET", path, token)
+    try:
+        decoded = decode_permissions(response)
+    except ValueError as exc:
+        return tool_error(str(exc))
+    result = {
+        "success": True, "source": "discord_api", "scope": scope,
+        "resource_id": resource_id, "subject_type": subject_type,
+        "subject_id": subject_id, "current_bot": current_bot, **decoded,
+    }
+    if channel_id:
+        result["implicit_requested"] = implicit
+    result["limitations"] = (
+        "Role results do not include other roles or member-specific restrictions. "
+        "Permission bitfields do not guarantee a specific operation; Discord also enforces "
+        "role hierarchy, thread access, timeouts and other contextual constraints."
+    )
+    if channel_id:
+        result["limitations"] += " Discord does not apply implicit masking to bot members."
+    return tool_result(**result)
+
+
 _AUDITED_ROLE_ACTIONS = frozenset({
     "create_role", "update_role", "delete_role", "reorder_roles",
     "assign_role", "remove_role", "update_member", "kick_member", "ban_member",
@@ -1063,6 +1062,9 @@ def _roles_members_handler(args: Dict[str, Any], **_kw: Any) -> str:
         return tool_result(**kwargs)
 
     try:
+        if action == "inspect_permissions":
+            return _inspect_permissions(args, token)
+
         if action == "list_roles":
             roles = request("GET", f"/guilds/{args['guild_id']}/roles", token)
             return result(success=True, roles=[_role_summary(r) for r in roles])
@@ -1353,7 +1355,8 @@ _ROLES_MEMBERS_SCHEMA = {
     "description": (
         "Manage Discord roles (name, color, permissions, hoist, mentionable, ordering), "
         "invites, the audit log, and members (nickname, timeout, role assignment, kick, ban). "
-        "Actions: list_roles(guild_id), create_role(guild_id, name, color, permissions), "
+        "Actions: list_roles(guild_id), inspect_permissions(guild_id or channel_id, user_id or role_id?, implicit?) [read computed Discord permissions; omit subject to inspect the current bot], "
+        "create_role(guild_id, name, color, permissions), "
         "update_role(guild_id, role_id, ...), delete_role(guild_id, role_id) [requires config "
         "opt-in], reorder_roles(guild_id, positions:[{id,position}]), "
         "assign_role(guild_id, user_id, role_id), remove_role(guild_id, user_id, role_id), "
@@ -1371,7 +1374,7 @@ _ROLES_MEMBERS_SCHEMA = {
             "action": {
                 "type": "string",
                 "enum": [
-                    "list_roles", "reorder_roles", "member_info",
+                    "list_roles", "reorder_roles", "member_info", "inspect_permissions",
                     "create_role", "update_role", "delete_role",
                     "assign_role", "remove_role",
                     "create_invite", "list_invites", "revoke_invite", "list_audit_log",
@@ -1381,6 +1384,7 @@ _ROLES_MEMBERS_SCHEMA = {
             "guild_id": {"type": "string"},
             "channel_id": {"type": "string"},
             "role_id": {"type": "string"},
+            "implicit": {"type": "boolean", "description": "inspect_permissions: request implicit masking for channel permissions (default true; not applied to bot members)"},
             "user_id": {"type": "string"},
             "name": {"type": "string"},
             "color": {"type": ["string", "integer"], "description": "Six-digit hex color, e.g. '#5865F2', or RGB integer"},

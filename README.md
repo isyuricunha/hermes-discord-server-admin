@@ -17,7 +17,7 @@ It adds two tools to Hermes through its public plugin API. Your existing Discord
 | Channels and categories | List, create, rename, move, reorder, archive, and delete channels. |
 | Threads and forums | Create public threads and forum or media posts, including required tags, starter messages, slowmode, and automatic archive duration. |
 | Messages | Read paginated history with author IDs, send, edit, delete, reply, attach a local file, and mention selected users or roles. Message creation supports nonce deduplication. |
-| Roles and permissions | Create, edit, reorder, assign, and remove roles; manage channel permission overwrites. |
+| Roles and permissions | Create, edit, reorder, assign, and remove roles; manage channel permission overwrites and inspect permissions calculated by Discord. |
 | Members and moderation | Inspect members, set or clear nicknames and timeouts, kick, and ban. Role and member mutations support audit reasons. |
 | Invites, webhooks, and auditing | Create, list, and revoke invites; manage webhooks; inspect the server audit log. |
 
@@ -120,7 +120,7 @@ See [SECURITY.md](SECURITY.md) for the threat model and vulnerability reporting,
 | Upload rejected | Attach a local file no larger than 8 MiB. Remote URLs are not fetched. |
 | Thread creation fails | Check the parent type, required tags, and the returned `retry_safe` flag before retrying. |
 
-The plugin does not create private threads or manage forum tags. It does not pre-check effective Discord permissions, and dry runs cannot establish whether Discord will accept a request.
+The plugin does not create private threads or manage forum tags. The read-only permission inspection uses Discord’s computed permissions endpoints; it does not automatically preflight every mutation. Role hierarchy and other operation-specific restrictions still apply, and dry runs cannot establish whether Discord will accept a request.
 
 ## Update
 
