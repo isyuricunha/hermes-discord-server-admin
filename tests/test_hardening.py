@@ -61,3 +61,25 @@ def test_round_03_archive_preview_is_offline(plugin):
         assert result["body"] == {"parent_id":"2"}
         request.assert_not_called()
 
+
+
+
+@pytest.mark.parametrize("options", [
+    {"permissions":["unknown_permission"]},{"raw_permissions":-1},
+    {"raw_permissions":True},{"raw_permissions":"123"},{"permissions":"view_channel"},
+])
+def test_round_04_invalid_permission_no_write(plugin, options):
+    with patch.object(plugin,"_discord_request") as request:
+        assert "error" in call(plugin,"update_role",roles=True,guild_id="1",role_id="2",**options)
+        request.assert_not_called()
+
+def test_round_04_empty_permissions_clear_role(plugin):
+    result=call(plugin,"update_role",roles=True,guild_id="1",role_id="2",permissions=[],dry_run=True)
+    assert result["body"] == {"permissions":"0"}
+
+@pytest.mark.parametrize("options", [{"target_type":"wrong"},{"allow":["view_channel"],"deny":["view_channel"]}])
+def test_round_04_overwrite_validation(plugin, options):
+    with patch.object(plugin,"_discord_request") as request:
+        assert "error" in call(plugin,"set_channel_permission",channel_id="1",target_id="2",**options)
+        request.assert_not_called()
+

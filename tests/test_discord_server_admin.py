@@ -60,9 +60,9 @@ class TestResolvePermissions:
         expected = dsa.PERMISSION_BITS["view_channel"] | dsa.PERMISSION_BITS["send_messages"]
         assert result == str(expected)
 
-    def test_unknown_name_ignored(self):
-        result = dsa._resolve_permissions(["not_a_real_permission"], None)
-        assert result == "0"
+    def test_unknown_name_rejected(self):
+        with pytest.raises(ValueError, match="Unknown permission"):
+            dsa._resolve_permissions(["not_a_real_permission"], None)
 
     def test_raw_permissions_used(self):
         assert dsa._resolve_permissions(None, 12345) == "12345"

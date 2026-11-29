@@ -311,19 +311,20 @@ def _resolve_color(value: Any) -> Optional[int]:
 def _resolve_permissions(names: Optional[List[str]], raw: Optional[int]) -> Optional[str]:
     """Combine named permissions + an optional raw bitfield into a Discord permission string."""
     if raw is not None:
-        try:
-            bits = int(raw)
-        except (TypeError, ValueError):
-            bits = 0
-        logger.info("discord-server-admin: raw_permissions used explicitly: %s", bits)
+        if type(raw) is not int or raw < 0:
+            raise ValueError("Raw permissions must be a non-negative integer.")
+        bits = raw
+        logger.info("discord-server-admin: raw permission bitfield used explicitly: %s", bits)
     else:
         bits = 0
-    if names:
+    if names is not None:
+        if not isinstance(names, list):
+            raise ValueError("Named permissions must be a list.")
         for name in names:
-            bit = PERMISSION_BITS.get(str(name).strip().lower())
-            if bit:
-                bits |= bit
-    if raw is None and not names:
+            if not isinstance(name, str) or name.strip().lower() not in PERMISSION_BITS:
+                raise ValueError("Unknown permission name; use a supported name or explicit raw bitfield.")
+            bits |= PERMISSION_BITS[name.strip().lower()]
+    if raw is None and names is None:
         return None
     return str(bits)
 
@@ -689,9 +690,13 @@ def _channels_handler(args: Dict[str, Any], **_kw: Any) -> str:
 
         if action == "set_channel_permission":
             target_type = str(args.get("target_type", "role")).lower()
+            if target_type not in ("role", "member"):
+                return tool_error("target_type must be role or member.")
             type_id = 0 if target_type == "role" else 1
             allow = _resolve_permissions(args.get("allow"), args.get("raw_allow"))
             deny = _resolve_permissions(args.get("deny"), args.get("raw_deny"))
+            if int(allow or "0") & int(deny or "0"):
+                return tool_error("Permission allow and deny cannot overlap.")
             body = {"id": args["target_id"], "type": type_id, "allow": allow or "0", "deny": deny or "0"}
             if args.get("dry_run"):
                 return tool_result(dry_run=True, method="PUT", path=f"/channels/{args['channel_id']}/permissions/{args['target_id']}", body=body)
