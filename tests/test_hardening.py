@@ -383,3 +383,17 @@ def test_round_22_invalid_autoarchive(plugin):
         assert "auto_archive_duration" in call(plugin,"create_thread",channel_id="1",name="example",type="text",auto_archive_duration=5)["error"]
         req.assert_not_called()
 
+
+
+
+def test_round_23_nonce_is_enforced(plugin):
+    result=call(plugin,"send_message",channel_id="1",content="hello",nonce="operation-123",dry_run=True)
+    assert result["body"]["nonce"]=="operation-123"
+    assert result["body"]["enforce_nonce"] is True
+
+@pytest.mark.parametrize("nonce",["",42,"x"*26])
+def test_round_23_invalid_nonce(plugin,nonce):
+    with patch.object(plugin,"_discord_request") as req:
+        assert "nonce" in call(plugin,"send_message",channel_id="1",content="hello",nonce=nonce)["error"]
+        req.assert_not_called()
+

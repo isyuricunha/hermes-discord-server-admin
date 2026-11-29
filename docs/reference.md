@@ -24,7 +24,7 @@ Both tools accept an `action` and the arguments for that action. All Discord IDs
 | `list_channel_permissions(channel_id)` | Read a channel's overwrites |
 | `create_webhook(channel_id, name)` | Create a webhook, returns its URL |
 | `list_webhooks(channel_id)` / `delete_webhook(webhook_id)` | Read / remove webhooks |
-| `send_message(channel_id, content?, file_path?, mention_user_ids?, mention_role_ids?, reply_to_message_id?)` | Post as this bot. `content` and/or a local `file_path` (image/file attachment, e.g. a chart, max 8 MiB); at least one required. To tag someone: put `<@user_id>`/`<@&role_id>` in `content` **and** list that id in `mention_user_ids`/`mention_role_ids`; nothing pings otherwise, see [Security](../README.md#security) |
+| `send_message(channel_id, content?, file_path?, mention_user_ids?, mention_role_ids?, reply_to_message_id?, nonce?)` | Post as this bot. `content` and/or a local `file_path` (image/file attachment, e.g. a chart, max 8 MiB); at least one required. To tag someone: put `<@user_id>`/`<@&role_id>` in `content` **and** list that id in `mention_user_ids`/`mention_role_ids`; nothing pings otherwise, see [Security](../README.md#security) |
 | `create_thread(channel_id, name, type, content?, message_id?, applied_tags?, auto_archive_duration?, slowmode_seconds?)` | Start a public thread or a forum/media post. See [Create a thread](#create-a-thread) for fields and permissions. |
 | `edit_message(channel_id, message_id, content)` | Edit this bot's own prior message |
 | `delete_message(channel_id, message_id)` | Delete a message |
@@ -58,6 +58,10 @@ For `archive_channel`, the dry run reports the prefix and destination without re
 ## Audit log reasons
 
 Role creation, updates, deletion, reordering, assignment and removal, plus member updates, kicks and bans, accept an optional `reason` of up to 512 characters. It is URL-encoded in the `X-Audit-Log-Reason` header; a dry run displays the header without making a request.
+
+## Retrying messages
+
+Use an optional `nonce` (a unique string of up to 25 characters) when retrying an uncertain message creation. The plugin sends `enforce_nonce: true`, so Discord can return the existing message instead of creating a duplicate within its deduplication window. Reuse a nonce only for the same intended message. It is not a permanent idempotency guarantee.
 
 ## Create a thread
 

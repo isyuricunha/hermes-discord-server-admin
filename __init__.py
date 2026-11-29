@@ -861,6 +861,12 @@ def _channels_handler(args: Dict[str, Any], **_kw: Any) -> str:
             body: Dict[str, Any] = {"allowed_mentions": allowed_mentions}
             if content:
                 body["content"] = content
+            nonce = args.get("nonce")
+            if nonce is not None:
+                if not isinstance(nonce, str) or not nonce.strip() or len(nonce) > 25:
+                    return tool_error("nonce must be a non-empty string of up to 25 characters.")
+                body["nonce"] = nonce
+                body["enforce_nonce"] = True
             if args.get("reply_to_message_id"):
                 body["message_reference"] = {"message_id": args["reply_to_message_id"]}
                 allowed_mentions["replied_user"] = False
@@ -1245,6 +1251,7 @@ _CHANNELS_SCHEMA = {
             "mention_user_ids": {"type": "array", "items": {"type": "string"}, "description": "User IDs allowed to be pinged by this send_message call"},
             "mention_role_ids": {"type": "array", "items": {"type": "string"}, "description": "Role IDs allowed to be pinged by this send_message call"},
             "reply_to_message_id": {"type": "string"},
+            "nonce": {"type": "string", "maxLength": 25, "description": "send_message: unique operation ID; reuse only to retry the same message"},
             "limit": {"type": "integer", "minimum": 1, "maximum": 100, "description": "list_messages: how many recent messages to fetch, default 20"},
             "before": {"type": "string", "description": "list_messages: retrieve messages before this message ID"},
             "after": {"type": "string", "description": "list_messages: retrieve messages after this message ID"},
