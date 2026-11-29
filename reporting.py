@@ -52,9 +52,16 @@ def _everyone_bits(channel,guild,base):
     overwrites=channel.get("permission_overwrites")
     if not isinstance(overwrites,list):return None
     matches=[]
+    seen=set()
     for row in overwrites:
         if not isinstance(row,dict) or not is_snowflake(row.get("id")) or type(row.get("type")) is not int or row["type"] not in (0,1):
             return None
+        key=(row["type"],row["id"])
+        if key in seen:return None
+        seen.add(key)
+        try:
+            if _bits(row.get("allow")) & _bits(row.get("deny")):return None
+        except AdminError:return None
         if row["id"]==guild and row["type"]==0:matches.append(row)
     if len(matches)>1:return None
     if not matches:return base
@@ -131,7 +138,7 @@ def _audit(guild,info,roles,channels,request,recoverable,expected,limit):
             "unknown_visibility_count":unknown_channels,"unknown_settings":unknown_settings,
             "coverage":{"channels":"bot_visible_only","roles":"guild_roles",
                         "webhooks":"available" if available and not webhook_unknown else "partial" if available else "unavailable"},
-            "limitations":"Findings are review signals, not proof of compromise. Default-role visibility excludes additional member roles and member overwrites. Category differences can be intentional. Hidden channels and threads are not enumerated."}
+            "limitations":"Findings are review signals, not proof of compromise. Complete refers to returned metadata, not full guild coverage. Default-role visibility excludes additional member roles and member overwrites. Category differences can be intentional. Hidden channels and threads are not enumerated."}
 
 def _analytics(guild,info,roles,channels,request,recoverable,days,limit):
     now=datetime.now(timezone.utc)
@@ -174,7 +181,7 @@ def _analytics(guild,info,roles,channels,request,recoverable,days,limit):
             "roles_truncated":distribution is not None and len(distribution)>limit,
             "missing_role_counts":missing if available else None,"unmatched_role_counts":extra if available else None,
             "coverage":{"channels":"bot_visible_only","role_counts":"available" if available and not missing and not extra else "partial" if available else "unavailable"},
-            "limitations":"Last IDs are activity hints and may reference deleted messages or posts. No last ID is not proof of inactivity. Voice activity, replies within threads, message volume and historical trends are not measured. Member/presence counts are approximate; role counts overlap."}
+            "limitations":"Complete refers to returned metadata, not full guild coverage. Last IDs are activity hints and may reference deleted messages or posts. No last ID is not proof of inactivity. Voice activity, replies within threads, message volume and historical trends are not measured. Member/presence counts are approximate; role counts overlap."}
 
 def execute(action,args,request,recoverable):
     guild=ident(args.get("guild_id"))

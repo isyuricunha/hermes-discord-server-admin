@@ -227,3 +227,19 @@ def test_reports_dont_return_names_or_message_content(plugin):
     with patch.object(plugin,"_discord_request",side_effect=request):
         for action in ("audit_server_security","analyze_server"):
             assert "private-fixture" not in json.dumps(call(plugin,action))
+
+
+@pytest.mark.parametrize("bad",[
+    [{"id":"2","type":0,"allow":"invalid","deny":"0"}],
+    [overwrite("2"),overwrite("2")],
+    [overwrite("2",allow=1024,deny=1024)],
+])
+def test_inconsistent_overwrites_are_unknown(plugin,bad):
+    def request(m,p,t,*b):
+        v=fixture(m,p,t,*b)
+        if p.endswith("/channels"):v[1]["permission_overwrites"]=bad
+        return v
+    with patch.object(plugin,"_discord_request",side_effect=request):
+        r=call(plugin,"audit_server_security",private_channel_ids=["5"])
+    assert not r["complete"] and r["unverified_private_channel_ids"]==["5"]
+    assert not any(f["code"]=="expected_private_visible" for f in r["findings"])

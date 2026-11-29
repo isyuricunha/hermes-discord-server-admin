@@ -77,6 +77,8 @@ Both tools accept an `action` and the arguments for that action. All Discord IDs
 | `create_scheduled_event(guild_id, name, entity_type, scheduled_start_time, scheduled_end_time?, channel_id?, location?, description?, reason?)` | Schedule an event. |
 | `update_scheduled_event(guild_id, event_id, ...)` / `delete_scheduled_event(guild_id, event_id, reason?)` | Change event details/state or delete it. |
 | `list_event_users(guild_id, event_id, limit?, before? or after?)` | Read subscriber IDs with pagination. |
+| `audit_server_security(guild_id, private_channel_ids?, report_limit?)` | Review server security using a bounded read-only snapshot. |
+| `analyze_server(guild_id, inactive_days?, report_limit?)` | Read aggregate membership and channel activity hints. |
 
 Every mutating action accepts `dry_run: true`. It returns the planned HTTP method, path, and body without making an API call. Useful
 for previewing a bulk reorganization (or a destructive action) before
@@ -251,6 +253,30 @@ Use `add_reaction`, `remove_own_reaction` and `remove_user_reaction` with the me
 For `bulk_delete_messages`, explicitly supply 2-100 distinct message IDs from one guild channel, all less than 14 days old. It uses the native bulk endpoint, never discovers additional messages or falls back to individual deletes. This action requires the existing-style destructive_actions opt-in. Preview the selection offline before applying. Success confirms acceptance, not that every message existed. Inspect uncertain writes before retrying.
 
 See [Discord guild](https://docs.discord.com/developers/resources/guild) and [message](https://docs.discord.com/developers/resources/message) resources.
+
+## Audit server security
+
+Use `discord_roles_members` with `action: audit_server_security` and a guild ID. No configuration is required. The report reads the guild with counts, its visible channels, and guild webhooks.
+
+Findings include privileged guild roles, administrative grants to @everyone, default-role channel overwrite grants, children visible to @everyone inside a category that denies visibility, incoming webhooks, and disabled verification, moderator MFA or explicit-media filtering. Each finding includes an ID, severity, and recommendation. Privileged roles and category differences are review signals, not confirmed misconfigurations; managed integration roles can legitimately require elevated privileges.
+
+Optionally provide `private_channel_ids` (up to 100 distinct IDs) to state an explicit privacy expectation: the report flags channels visible to @everyone and lists IDs it cannot verify. This checks default-role visibility only, not whether particular users or combinations of roles have access. Administrator bypasses channel overwrites. Additional role/member overwrites and hidden channels can affect actual visibility.
+
+A denied webhook lookup is reported as unavailable, not as zero webhooks. No webhook token, URL, creator record, channel name, topic, or message content is included in the result. `report_limit` bounds detail rows (1-200, default 100); severity totals describe all findings from the returned snapshot. Truncation is explicit.
+
+## Analyze server
+
+Use `discord_roles_members` with `action: analyze_server` and a guild ID. The report uses three GET requests: guild with counts, visible channels, and the native guild role-member-counts endpoint. It does not enumerate members or download messages.
+
+Member and online counts are approximate; role membership counts overlap and cannot be summed to obtain a unique member total. Unknown role counts are null, not zero; @everyone is excluded from the role distribution. Missing counts and discrepancies between snapshots mark the report incomplete.
+
+Channel counts are grouped by Discord channel type. For text, announcement, forum and media channels, the last message/post snowflake yields an activity timestamp hint. Set `inactive_days` from 1 to 365 (default 30). The result separates recent, older, no-last-ID and unknown metadata. A deleted message or post can leave a stale ID, and forum post creation is not the same as ongoing discussion. No-last-ID does not prove an empty or abandoned channel. Voice/stage activity, thread replies, historical trends, and message volume are not measured.
+
+`report_limit` (1-200, default 100) caps both channel and role detail lists while aggregate counts cover the visible snapshot. Older activity hints are shown first, and role distribution is ordered by known member count. Missing metadata or a denied counts lookup is marked incomplete.
+
+Both reports respect optional guild/action scope and are denied under channel-only scope. The Discord API omits channels the bot cannot view, and these snapshots exclude threads. The complete flag means sufficient metadata was returned for the implemented checks, not exhaustive server coverage. REST reads are not atomic and may reflect concurrent changes. No report makes changes or stores a persistent history.
+
+References: [Guild resource](https://docs.discord.com/developers/resources/guild), [Channel resource](https://docs.discord.com/developers/resources/channel), [Webhook resource](https://docs.discord.com/developers/resources/webhook), [Permissions](https://docs.discord.com/developers/topics/permissions).
 
 ## Inspect permissions
 

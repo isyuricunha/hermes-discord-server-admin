@@ -47,6 +47,10 @@ Capability reports expose selected permission and application intent metadata, n
 
 AutoMod rules are disabled by default on creation unless explicitly enabled. Alert actions may send member content to the selected moderation channel; configure visibility appropriately. Rule and event deletion remain direct Discord-authorized actions, not part of the destructive-action opt-in. Bulk message deletion requires its own existing-style opt-in and explicitly selected recent message IDs. A successful bulk request does not prove that every supplied message existed. Inspect uncertain writes before retrying.
 
+## Read-only server reports
+
+Security audit and analytics respect guild/action scope and are denied with channel-only scope. Reports use three bounded REST reads (excluding retries), no individual member enumeration or message history reads, and return only selected aggregate fields, resource IDs and fixed recommendations. Raw webhook URLs, tokens and creator details are never returned by the audit. Findings do not authorize automatic remediation, and missing visibility or metadata is not evidence of safety. Reports do not establish individual member permissions or prove inactivity.
+
 ## Additional safeguards
 
 The HTTP client refuses authenticated redirects and avoids exposing raw API error bodies. Discord IDs and operation inputs are checked before HTTP requests. Attachment reads are bounded per file and per request, and operators can restrict attachments with `discord_server_admin.upload_roots`. The default attachment behavior remains unrestricted for compatibility.

@@ -21,6 +21,8 @@ It adds two tools to Hermes through its public plugin API. Your existing Discord
 | Members and moderation | Inspect members, set or clear nicknames and timeouts, kick, ban, inspect bans, and unban. Manage reactions and explicitly selected recent messages. |
 | AutoMod | List, create, edit, enable, disable, and delete native moderation rules. |
 | Scheduled events | Manage voice, stage and external events, including status and subscriber lists. |
+| Security audit | Review privileged roles, default-role visibility, category mismatches, incoming webhooks and guild security settings. |
+| Server analytics | Inspect approximate member and online counts, role membership totals, channel types and activity hints. |
 | Invites, webhooks, and auditing | Create, list, and revoke invites; manage webhooks; inspect the server audit log. |
 
 ## Install
@@ -83,12 +85,20 @@ The same embed format works for messages, edits, and thread or forum starter mes
 
 See the [AutoMod guide](docs/reference.md#manage-automod) and [scheduled event guide](docs/reference.md#manage-scheduled-events). These actions use existing Discord permissions without additional enrollment.
 
+### Audit and analyze a server
+
+> Review this server's security and identify channels that may need attention. Do not make any changes.
+
+> Analyze the server's channels and role distribution. Highlight channels with last activity hints older than 30 days.
+
+Each report uses three read-only Discord REST requests, excluding transport retries. No monitoring service, additional configuration, message history downloads, or member enumeration is required. Reports explicitly identify incomplete coverage and never contain webhook tokens. See [security audit](docs/reference.md#audit-server-security) and [server analytics](docs/reference.md#analyze-server).
+
 ### Available tools
 
 | Tool | Scope |
 | --- | --- |
 | `discord_channels` | Channels, categories, threads, messages, channel permissions, and webhooks. |
-| `discord_roles_members` | Roles, members, moderation, AutoMod, scheduled events, invites, and audit logs. |
+| `discord_roles_members` | Roles, members, moderation, AutoMod, scheduled events, invites, audit logs, and server reports. |
 
 The [tool reference](docs/reference.md) lists the actions, arguments, permissions, and limits for both tools.
 

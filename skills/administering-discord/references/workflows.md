@@ -34,6 +34,12 @@ Use `action: create_scheduled_event` for a voice, stage or external event. Resol
 
 Use `action: list_bans` or `action: get_ban` to inspect bans and `action: unban_member` for an authorized reversal. Use specific reaction actions rather than removing unrelated reactions. For bulk deletion, identify exact recent message IDs, preview the selection, and respect the destructive-action opt-in. Never expand the deletion or bypass a denial with individual deletes.
 
+## Audit and analyze a server
+
+Use `action: audit_server_security` for a read-only review of privileged roles, default-role visibility, category differences, incoming webhooks and security settings. If the user explicitly identifies private channels, pass their IDs as private_channel_ids; do not infer confidentiality from names. Explain findings as review signals unless the stated requirement is demonstrably violated. Missing coverage is not a clean bill of health. Do not remediate without authorization.
+
+Use `action: analyze_server` for approximate membership, role counts and activity hints. Set inactive_days only when the user requests a different threshold. Do not label channels abandoned solely from a last-message ID, or sum overlapping role counts. Both reports exclude hidden channels and threads; no message history or individual member list is needed. Resolve names only when necessary and authorized, and avoid exposing private report details publicly.
+
 ## Diagnose permissions and role hierarchy
 
 Use `discord_roles_members` with `action: inspect_capabilities` and exactly one guild or channel ID when the user asks what the bot can do. Permission flags are not an execution guarantee. If intent information is unknown, say so rather than asking for extra access automatically.
