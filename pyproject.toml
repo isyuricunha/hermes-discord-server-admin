@@ -5,7 +5,6 @@ description = "Hermes-native Discord server administration — channels, categor
 readme = "README.md"
 license = { file = "LICENSE" }
 authors = [{ name = "Ryvexam" }]
-maintainers = [{ name = "Ella Mizuki" }]
 requires-python = ">=3.10"
 dependencies = []
 

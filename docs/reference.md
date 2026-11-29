@@ -17,7 +17,7 @@ Both tools accept an `action` and the arguments for that action. All Discord IDs
 | `create_channel(guild_id, name, type, category_id?, topic?, position?, nsfw?, slowmode_seconds?, bitrate?, user_limit?, default_auto_archive_duration?)` | Create a channel (`text`, `voice`, `category`, `announcement`, `forum`, `stage`, `media`) |
 | `update_channel(channel_id, name?, topic?, category_id?, position?, nsfw?, slowmode_seconds?, bitrate?, user_limit?, default_auto_archive_duration?)` | Rename, move, retopic, reposition, set voice/text-specific fields |
 | `archive_channel(channel_id, archive_category_id?, prefix?)` | **Non-destructive**: renames (default prefix `archive-`) and optionally moves to an archive category; never deletes |
-| `delete_channel(channel_id)` | Permanently deletes the channel; **requires config opt-in**, see [Configuration](../README.md#configuration) |
+| `delete_channel(channel_id)` | Permanently deletes the channel; **requires native approval or config opt-in**, see [Configuration](../README.md#configuration) |
 | `reorder_channels(guild_id, positions)` | Bulk reposition; `positions: [{id, position}, ...]` |
 | `set_channel_permission(channel_id, target_id, target_type, allow?, deny?)` | Create/update a permission overwrite for a role or member; allow and deny must not overlap |
 | `remove_channel_permission(channel_id, target_id)` | Remove a permission overwrite |
@@ -28,7 +28,7 @@ Both tools accept an `action` and the arguments for that action. All Discord IDs
 | `create_thread(channel_id, name, type, content?, embeds?, message_id?, applied_tags?, auto_archive_duration?, slowmode_seconds?)` | Start a public thread or a forum/media post. See [Create a thread](#create-a-thread) for fields and permissions. |
 | `edit_message(channel_id, message_id, content?, embeds?)` | Edit this bot's own prior message; omit embeds to retain them or pass an empty list to remove them. Mentions are disabled |
 | `delete_message(channel_id, message_id)` | Delete a message |
-| `bulk_delete_messages(channel_id, message_ids, reason?)` | Delete 2-100 explicit recent IDs; requires config opt-in. |
+| `bulk_delete_messages(channel_id, message_ids, reason?)` | Delete 2-100 explicit recent IDs; requires native approval or config opt-in. |
 | `add_reaction(channel_id, message_id, emoji)` / `remove_own_reaction(...)` | Add/remove the bot's reaction. |
 | `remove_user_reaction(channel_id, message_id, emoji, user_id)` | Remove a particular user's reaction. |
 | `list_reaction_users(channel_id, message_id, emoji, limit?, after?, reaction_type?)` | Read paginated reaction user IDs. |
@@ -58,7 +58,7 @@ Both tools accept an `action` and the arguments for that action. All Discord IDs
 | `inspect_capabilities(guild_id? or channel_id?)` | Discover current bot permissions and application intent access. |
 | `create_role(guild_id, name, color?, permissions?, hoist?, mentionable?)` | Create a role |
 | `update_role(guild_id, role_id, name?, color?, permissions?, hoist?, mentionable?)` | Edit a role, incl. recoloring |
-| `delete_role(guild_id, role_id)` | **Requires config opt-in** |
+| `delete_role(guild_id, role_id)` | **Requires native approval or config opt-in** |
 | `reorder_roles(guild_id, positions)` | Bulk reposition; `positions: [{id, position}, ...]` |
 | `assign_role(guild_id, user_id, role_id)` / `remove_role(...)` | Grant/revoke a role |
 | `create_invite(channel_id, max_age?, max_uses?, temporary?)` | Create an invite link |
@@ -66,8 +66,8 @@ Both tools accept an `action` and the arguments for that action. All Discord IDs
 | `list_audit_log(guild_id, limit?)` | Read-only: recent server changes |
 | `member_info(guild_id, user_id)` | Read a member's roles/nickname/timeout state |
 | `update_member(guild_id, user_id, nickname?, timeout_minutes?)` | Rename or timeout a member (`nickname: null` clears the nickname; `timeout_minutes: 0` clears an existing timeout) |
-| `kick_member(guild_id, user_id)` | **Requires config opt-in** |
-| `ban_member(guild_id, user_id, delete_message_seconds?)` | **Requires config opt-in** |
+| `kick_member(guild_id, user_id)` | **Requires native approval or config opt-in** |
+| `ban_member(guild_id, user_id, delete_message_seconds?)` | **Requires native approval or config opt-in** |
 | `list_bans(guild_id, limit?, before? or after?)` / `get_ban(guild_id, user_id)` | Inspect bans. |
 | `unban_member(guild_id, user_id, reason?)` | Remove a ban. |
 | `list_automod_rules(guild_id)` / `get_automod_rule(guild_id, rule_id)` | Read native moderation rules. |
@@ -255,7 +255,7 @@ Use `list_bans` and `get_ban` to inspect bans. List pages return at most 100 ent
 
 Use `add_reaction`, `remove_own_reaction` and `remove_user_reaction` with the message and channel IDs and a Unicode emoji or custom name:id (not Discord markup). The plugin URL-encodes the emoji. `list_reaction_users` returns IDs and supports after/limit and reaction_type 0 (normal) or 1 (burst).
 
-For `bulk_delete_messages`, explicitly supply 2-100 distinct message IDs from one guild channel, all less than 14 days old. It uses the native bulk endpoint, never discovers additional messages or falls back to individual deletes. This action requires the existing-style destructive_actions opt-in. Preview the selection offline before applying. Success confirms acceptance, not that every message existed. Inspect uncertain writes before retrying.
+For `bulk_delete_messages`, explicitly supply 2-100 distinct message IDs from one guild channel, all less than 14 days old. It uses the native bulk endpoint, never discovers additional messages or falls back to individual deletes. This action requires native approval or explicit destructive_actions preauthorization. Preview the selection offline before applying. Success confirms acceptance, not that every message existed. Inspect uncertain writes before retrying.
 
 See [Discord guild](https://docs.discord.com/developers/resources/guild) and [message](https://docs.discord.com/developers/resources/message) resources.
 
@@ -321,13 +321,17 @@ See Discord's [permission hierarchy](https://docs.discord.com/developers/topics/
 
 Named grants accept the current Discord API v10 permission flags (see [permissions.py](../permissions.py) and the [official reference](https://docs.discord.com/developers/topics/permissions)). Use lowercase snake_case names. Unknown names and negative or non-integer raw bitfields are rejected. An explicit empty permission list clears role permissions. Raw integer bitfields (`raw_permissions`, `raw_allow`, `raw_deny`) are logged distinctly and allow newer flags to be specified before the name map is updated.
 
+## Native approvals
+
+See the [native approval guide](approvals.md) for sensitive actions, exact approval keys, compatibility and unattended behavior.
+
 ## Security model
 
 | Concern | Handling |
 |---|---|
 | Credential | `DISCORD_BOT_TOKEN` (env) only; never accepted from a tool call. |
 | Administrative scope | Optional operator-controlled action, guild and channel allowlists. See [scope policy](scope.md). |
-| Destructive actions | `delete_channel`, `delete_role`, `kick_member`, `ban_member`, `bulk_delete_messages` are **deny-by-default**. Only run when explicitly named in `discord_server_admin.destructive_actions` (list or comma-separated string) in `config.yaml`. |
+| Destructive actions | `delete_channel`, `delete_role`, `kick_member`, `ban_member`, `bulk_delete_messages` are **deny-by-default**. Registered tools require native approval unless explicitly named in `discord_server_admin.destructive_actions` (list or comma-separated string) in `config.yaml`. Direct low-level handlers retain the explicit opt-in requirement. |
 | Preview before committing | Every mutating action supports `dry_run: true`; including the five gated ones, since a dry run makes no real API call and is safe to preview before deciding to enable it. |
 | Permission grants | Validated against a fixed name→bit map by default; a raw bitfield override is accepted but logged distinctly (`raw_permissions`/`raw_allow`/`raw_deny`), so a reviewer scanning logs can spot when one was used. |
 | Rate limiting | A 429 is retried once only when Discord supplies a valid delay of at most 10 seconds. Longer delays are returned without an early retry. Applies to JSON and uploads. The process-local limiter learns bucket IDs and separates major resources and credentials. Long known cooldowns return a 429 before network access. It does not coordinate with other plugins or processes. |

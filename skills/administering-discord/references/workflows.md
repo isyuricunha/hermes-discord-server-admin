@@ -32,7 +32,7 @@ Use `action: create_scheduled_event` for a voice, stage or external event. Resol
 
 ## Moderate messages and bans
 
-Use `action: list_bans` or `action: get_ban` to inspect bans and `action: unban_member` for an authorized reversal. Use specific reaction actions rather than removing unrelated reactions. For bulk deletion, identify exact recent message IDs, preview the selection, and respect the destructive-action opt-in. Never expand the deletion or bypass a denial with individual deletes.
+Use `action: list_bans` or `action: get_ban` to inspect bans and `action: unban_member` for an authorized reversal. Use specific reaction actions rather than removing unrelated reactions. For bulk deletion, identify exact recent message IDs, preview the selection, and respect the native approval or explicit destructive-action preauthorization. Never expand the deletion or bypass a denial with individual deletes.
 
 ## Audit and analyze a server
 
@@ -42,7 +42,7 @@ Use `action: analyze_server` for approximate membership, role counts and activit
 
 ## Plan and apply server structure
 
-Use `action: export_server_structure` for a versioned snapshot. Use `action: plan_server_structure` with a version-1 desired_structure (roles and channels) to compute the exact diff. Existing resources use IDs; new resources use distinct keys and new categories may be referenced by parent_key. Omitted resources are preserved. Review the changes and obtain authorization before calling `action: apply_server_structure` with the identical definition and returned plan_id. Do not treat the fingerprint as approval.
+Use `action: export_server_structure` for a versioned snapshot. Use `action: plan_server_structure` with a version-1 desired_structure (roles and channels) to compute the exact diff. Existing resources use IDs; new resources use distinct keys and new categories may be referenced by parent_key. Omitted resources are preserved. Review the changes and obtain authorization before calling `action: apply_server_structure` with the identical definition and returned plan_id. Do not treat the fingerprint as approval. Sensitive structural changes may trigger the native approval panel; honor the result.
 
 Apply does not delete or automatically roll back resources. A stale plan needs a fresh export and diff. After a partial result, use confirmed resource IDs, inspect the uncertain step, and plan the unfinished changes. Do not replay creation steps blindly. Structural definitions do not recreate all Discord settings or permissions overwrites. See the repository's Server as Code guide for the full contract.
 

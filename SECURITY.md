@@ -17,19 +17,20 @@ prompt-injection surface). This plugin defends against:
   tool call.
 - **Irreversible actions triggered by a manipulated agent.**
   `delete_channel`, `delete_role`, `kick_member`, `ban_member`, and `bulk_delete_messages` are
-  deny-by-default. They only execute when explicitly named in
-  `discord_server_admin.destructive_actions` in `config.yaml`. an
-  operator-controlled file, not something a tool call can edit. Until
-  that opt-in is set, these five actions only ever return an error (or
-  a `dry_run` preview), regardless of what the calling agent requests.
+  deny-by-default. Registered tools require native Hermes approval unless explicitly
+  preauthorized in `discord_server_admin.destructive_actions` in `config.yaml`.
+  Direct low-level calls retain the original explicit opt-in guard. Offline previews
+  never execute the action.
 - **Unreviewable bulk permission grants.** Named permissions
   (`allow`/`deny`/`permissions`) are resolved through a fixed
-  name→bit map. A raw integer bitfield is still accepted
-  (`raw_permissions`/`raw_allow`/`raw_deny`) for flexibility, but is
-  logged at INFO level distinctly from named grants, so a reviewer
-  scanning logs can spot when one was used.
+  name-to-bit map. Explicit raw integer bitfields remain supported
+  (`raw_permissions`/`raw_allow`/`raw_deny`) and are logged distinctly.
+  The registered tools request native approval for elevated grants.
 - **Blind execution of a destructive or bulk change.** Every mutating
-  action accepts `dry_run: true` to preview the planned method, path and body without an HTTP request. Archive previews report the prefix and destination because the existing channel name must be read during execution.
+  action accepts `dry_run: true` for an offline preview. Single-request
+  previews report the method, path and body; structural apply previews
+  identify the composite plan. Archive previews report the prefix and
+  destination because the current name is read during execution.
 
 ## Administrative scope
 
@@ -45,7 +46,7 @@ Capability reports expose selected permission and application intent metadata, n
 
 ## Moderation and events
 
-AutoMod rules are disabled by default on creation unless explicitly enabled. Alert actions may send member content to the selected moderation channel; configure visibility appropriately. Rule and event deletion remain direct Discord-authorized actions, not part of the destructive-action opt-in. Bulk message deletion requires its own existing-style opt-in and explicitly selected recent message IDs. A successful bulk request does not prove that every supplied message existed. Inspect uncertain writes before retrying.
+AutoMod rules are disabled by default on creation unless explicitly enabled. Alert actions may send member content to the selected moderation channel; configure visibility appropriately. Rule and event deletion remain direct Discord-authorized actions, not part of the destructive-action opt-in. Bulk message deletion requires native approval or explicit preauthorization, and explicitly selected recent message IDs. A successful bulk request does not prove that every supplied message existed. Inspect uncertain writes before retrying.
 
 ## Read-only server reports
 
@@ -54,6 +55,10 @@ Security audit and analytics respect guild/action scope and are denied with chan
 ## Structural plans
 
 Structural export and planning are read-only and scoped to a guild. Apply verifies the current projected state and the exact definition against the plan fingerprint, enforces constituent action allowlists, checks Discord permissions and hierarchy, and verifies receipts. The fingerprint is not authorization. Structural plans never delete resources or replay member-specific overwrites. Managed roles and @everyone are protected from modification. Existing channel overwrite fingerprints are verified after changes. No atomicity or rollback is promised; external clients may change state between checks. Names and IDs in snapshots can be sensitive. See [structural planning](docs/structure.md).
+
+## Native approval boundary
+
+Registered tools escalate sensitive operations through the host's approval gate at the handler boundary. The plugin binds the rule key to exact arguments and role permission evidence, rechecks scope after approval, and never accepts model-supplied approval flags. Bypass modes and unavailable interactive contexts are not treated as approval. See [native approvals](docs/approvals.md) for the supported operations and compatibility boundary.
 
 ## Additional safeguards
 
@@ -71,8 +76,9 @@ The HTTP client refuses authenticated redirects and avoids exposing raw API erro
   role positions can change between requests.
 - Operator error: if you add `delete_channel` (or another gated action) to
   `destructive_actions`, an agent that calls that action *will*
-  execute it for real, subject only to Discord's own permission
-  system. That opt-in is a deliberate trust decision, not a suggestion.
+  execute it without a native approval prompt, subject to the plugin's
+  existing validation and scope checks and Discord's permission system.
+  That opt-in is a deliberate trust decision, not a suggestion.
 
 ## Reporting a vulnerability
 

@@ -10,7 +10,7 @@ Manage the visible structure of a Discord guild through a versioned JSON definit
 2. `plan_server_structure` accepts the guild ID and `desired_structure`. It reads current metadata, computes a deterministic list of changes and returns a `plan_id`. Review that list. No writes occur.
 3. `apply_server_structure` accepts the identical definition and plan ID. It recalculates the plan, checks existing Discord permissions and hierarchy, and verifies freshness before executing. It stops on the first failure or unconfirmed result, preserves confirmed receipts, and reads back changed resources before reporting success.
 
-The plan ID binds the projected server state, definition and ordered steps. It is a fingerprint, not a signature, approval token or personal authorization. The agent must obtain authorization for the planned change according to its normal workflow. An offline apply dry run validates input but cannot verify a live plan; use the read-only planning action for the actual diff.
+The plan ID binds the projected server state, definition and ordered steps. It is a fingerprint, not a signature, approval token or personal authorization. The agent must obtain authorization for the planned change according to its normal workflow. Sensitive registered apply calls also use the native Hermes approval gate when the actual diff sets elevated role permissions or moves an existing channel. An offline apply dry run validates input but cannot verify a live plan; use the read-only planning action for the actual diff.
 
 ## Definition
 

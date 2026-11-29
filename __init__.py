@@ -67,6 +67,7 @@ from .automod import ACTIONS as AUTOMOD_ACTIONS, READ as AUTOMOD_READ, execute a
 from .scheduled_events import ACTIONS as EVENT_ACTIONS, READ as EVENT_READ, execute as manage_event
 from .reporting import ACTIONS as REPORT_ACTIONS, execute as report_server
 from .structure import ACTIONS as STRUCTURE_ACTIONS, execute as manage_structure
+from .approvals import request_native_approval, elevated, role_evidence, description as approval_description
 from .moderation import (GUILD_ACTIONS as BAN_ACTIONS, CHANNEL_ACTIONS as MOD_CHANNEL_ACTIONS,
                          guild_execute as manage_bans, channel_execute as manage_moderation)
 
@@ -734,7 +735,7 @@ def _message_receipt(msg: Any, channel_id: str, expected_id: str | None = None) 
     return tool_result(success=True, message_id=msg["id"], channel_id=channel_id)
 
 
-def _scoped_handler(handler, schema, args: Dict[str, Any], **kwargs: Any) -> str:
+def _scoped_handler(handler, schema, args: Dict[str, Any], *, native_approval=False, **kwargs: Any) -> str:
     if not isinstance(args, dict):
         return handler(args, **kwargs)
     action = str(args.get("action") or "").strip()
@@ -757,7 +758,76 @@ def _scoped_handler(handler, schema, args: Dict[str, Any], **kwargs: Any) -> str
         return _public_api_error(action, exc)
     except Exception:
         return tool_error("Could not verify administrative scope; request denied.")
-    response = handler(args, **kwargs)
+    approved_action = None
+    if native_approval and args.get("dry_run") is not True:
+        try:
+            # Work on a private JSON copy so the exact approved payload is executed.
+            args = json.loads(json.dumps(args, allow_nan=False))
+            sensitive = action in _DESTRUCTIVE_ACTIONS and not _destructive_allowed(action)
+            evidence = None
+            role_check = None
+            if action in ("create_role", "update_role"):
+                bits = _resolve_permissions(args.get("permissions"), args.get("raw_permissions"))
+                if bits is not None:
+                    evidence = int(bits)
+                    sensitive = elevated(evidence)
+            elif action == "set_channel_permission":
+                bits = _resolve_permissions(args.get("allow"), args.get("raw_allow"))
+                if bits is not None:
+                    evidence = int(bits)
+                    sensitive = elevated(evidence)
+            elif action == "assign_role":
+                role_check = lambda: role_evidence(args.get("guild_id"), args.get("role_id"),
+                    lambda method, route: _discord_request(method, route, credential))
+                evidence = role_check()
+                sensitive = elevated(evidence)
+            elif action == "apply_server_structure":
+                from .structure import definition
+                desired = definition(args.get("desired_structure"), args.get("guild_id"))
+                potential = any(elevated(int(row.get("permissions", "0"))) for row in desired["roles"]) or any(
+                    "id" in row and ("parent_id" in row or "parent_key" in row) for row in desired["channels"])
+                # An exported definition can contain unchanged elevated roles and parents.
+                # Check the live diff only when those fields might need approval.
+                if potential:
+                    preview = json.loads(handler({**args, "dry_run": True}))
+                    if preview.get("dry_run") is not True:
+                        return tool_result(**preview)
+                    planned = manage_structure("plan_server_structure", args,
+                        lambda method, route: _discord_request(method, route, credential),
+                        lambda operation: policy.actions is None or operation in policy.actions)
+                    if planned.get("plan_id") != args.get("plan_id"):
+                        return tool_error("Plan is stale or definition changed; generate a new plan.")
+                    steps = planned["steps"]
+                    if policy.actions is not None and any(step["action"] not in policy.actions for step in steps):
+                        return tool_error("Administrative scope denies a constituent operation.")
+                    sensitive = any(
+                        (step["kind"] == "roles" and elevated(int(step["body"].get("permissions", "0"))))
+                        or (step["action"] == "update_channel" and
+                            ("parent_id" in step["body"] or "parent_key" in step["body"]))
+                        for step in steps)
+            if sensitive:
+                # Prepare the actual handler's offline preview first: malformed
+                # operations must not generate approval cards.
+                preview = json.loads(handler({**args, "dry_run": True}))
+                if preview.get("dry_run") is not True:
+                    return tool_result(**preview)
+                if not request_native_approval(schema["name"], args, approval_description(action, args, evidence), evidence):
+                    return tool_error("Approval required or denied. Do not retry or bypass the approval gate.")
+                # Re-check current operator scope after the potentially long human wait.
+                if _get_bot_token() != credential:
+                    return tool_error("Bot credentials changed during approval. Request a new approval.")
+                Scope(_load_config()).authorize(action, args,
+                    lambda method, path: _discord_request(method, path, credential))
+                if role_check is not None and role_check() != evidence:
+                    return tool_error("Role permissions changed during approval. Inspect and request a new approval.")
+                approved_action = action
+        except (ScopeError, InputValidationError, AdminError) as exc:
+            return tool_error(str(exc))
+        except DiscordAPIError as exc:
+            return _public_api_error(action, exc)
+        except Exception:
+            return tool_error("Could not verify native approval. Request denied.")
+    response = handler(args, approved_action=approved_action, **kwargs)
     if not verified and args.get("dry_run") is True and action not in READ_ACTIONS:
         data = json.loads(response)
         if data.get("dry_run") is True:
@@ -768,10 +838,10 @@ def _scoped_handler(handler, schema, args: Dict[str, Any], **kwargs: Any) -> str
 
 
 def _channels_handler(args: Dict[str, Any], **kwargs: Any) -> str:
-    return _scoped_handler(_channels_impl, _CHANNELS_SCHEMA, args, **kwargs)
+    return _scoped_handler(_channels_impl, _CHANNELS_SCHEMA, args)
 
 
-def _channels_impl(args: Dict[str, Any], **_kw: Any) -> str:
+def _channels_impl(args: Dict[str, Any], *, approved_action=None, **_kw: Any) -> str:
     if not isinstance(args, dict):
         return tool_error("Arguments must be an object.")
     action = str(args.get("action") or "").strip()
@@ -807,7 +877,7 @@ def _channels_impl(args: Dict[str, Any], **_kw: Any) -> str:
                         raise AdminWriteUnconfirmed() from exc
                     raise
             try:
-                data = manage_moderation(action, args, moderation_request, lambda: _destructive_allowed(action))
+                data = manage_moderation(action, args, moderation_request, lambda: approved_action == action or _destructive_allowed(action))
                 if data.get("dry_run") and reason is not None:
                     data["headers"] = {"X-Audit-Log-Reason": urllib.parse.quote(reason, safe="")}
                 return tool_result(**data)
@@ -976,7 +1046,7 @@ def _channels_impl(args: Dict[str, Any], **_kw: Any) -> str:
         if action == "delete_channel":
             if args.get("dry_run"):
                 return tool_result(dry_run=True, method="DELETE", path=f"/channels/{args['channel_id']}")
-            if not _destructive_allowed("delete_channel"):
+            if approved_action != action and not _destructive_allowed("delete_channel"):
                 return tool_error(
                     "delete_channel requires explicit opt-in: add 'delete_channel' to "
                     "discord_server_admin.destructive_actions in config.yaml. "
@@ -1201,10 +1271,10 @@ _AUDITED_ROLE_ACTIONS = frozenset({
 
 
 def _roles_members_handler(args: Dict[str, Any], **kwargs: Any) -> str:
-    return _scoped_handler(_roles_members_impl, _ROLES_MEMBERS_SCHEMA, args, **kwargs)
+    return _scoped_handler(_roles_members_impl, _ROLES_MEMBERS_SCHEMA, args)
 
 
-def _roles_members_impl(args: Dict[str, Any], **_kw: Any) -> str:
+def _roles_members_impl(args: Dict[str, Any], *, approved_action=None, **_kw: Any) -> str:
     if not isinstance(args, dict):
         return tool_error("Arguments must be an object.")
     action = str(args.get("action") or "").strip()
@@ -1411,7 +1481,7 @@ def _roles_members_impl(args: Dict[str, Any], **_kw: Any) -> str:
         if action == "delete_role":
             if args.get("dry_run"):
                 return result(dry_run=True, method="DELETE", path=f"/guilds/{args['guild_id']}/roles/{args['role_id']}")
-            if not _destructive_allowed("delete_role"):
+            if approved_action != action and not _destructive_allowed("delete_role"):
                 return tool_error(
                     "delete_role requires explicit opt-in: add 'delete_role' to "
                     "discord_server_admin.destructive_actions in config.yaml."
@@ -1452,7 +1522,7 @@ def _roles_members_impl(args: Dict[str, Any], **_kw: Any) -> str:
         if action == "kick_member":
             if args.get("dry_run"):
                 return result(dry_run=True, method="DELETE", path=f"/guilds/{args['guild_id']}/members/{args['user_id']}")
-            if not _destructive_allowed("kick_member"):
+            if approved_action != action and not _destructive_allowed("kick_member"):
                 return tool_error(
                     "kick_member requires explicit opt-in: add 'kick_member' to "
                     "discord_server_admin.destructive_actions in config.yaml."
@@ -1466,7 +1536,7 @@ def _roles_members_impl(args: Dict[str, Any], **_kw: Any) -> str:
                 body["delete_message_seconds"] = min(int(args["delete_message_seconds"]), 604800)
             if args.get("dry_run"):
                 return result(dry_run=True, method="PUT", path=f"/guilds/{args['guild_id']}/bans/{args['user_id']}", body=body)
-            if not _destructive_allowed("ban_member"):
+            if approved_action != action and not _destructive_allowed("ban_member"):
                 return tool_error(
                     "ban_member requires explicit opt-in: add 'ban_member' to "
                     "discord_server_admin.destructive_actions in config.yaml."
@@ -1514,7 +1584,7 @@ _CHANNELS_SCHEMA = {
         "update_channel(channel_id, ...) [name/topic/category_id/position/nsfw/"
         "slowmode_seconds/bitrate/user_limit/default_auto_archive_duration], "
         "archive_channel(channel_id) [non-destructive: renames + optionally moves, does not "
-        "delete], delete_channel(channel_id) [requires config opt-in], "
+        "delete], delete_channel(channel_id) [requires native approval or config opt-in], "
         "reorder_channels(guild_id, positions:[{id,position}]), "
         "set_channel_permission(channel_id, target_id, target_type, allow, deny), "
         "remove_channel_permission(channel_id, target_id), list_channel_permissions(channel_id), "
@@ -1539,13 +1609,13 @@ _CHANNELS_SCHEMA = {
         "mention_user_ids/mention_role_ids — nothing pings unless explicitly allow-listed here, "
         "so plain content can never trigger @everyone/@here], "
         "edit_message(channel_id, message_id, content?, embeds?) [edits this bot's own prior message; omit embeds to preserve, pass [] to remove], "
-        "delete_message(channel_id, message_id), bulk_delete_messages(channel_id, message_ids, reason?) [2-100 recent IDs; requires config opt-in], "
+        "delete_message(channel_id, message_id), bulk_delete_messages(channel_id, message_ids, reason?) [2-100 recent IDs; requires native approval or config opt-in], "
         "add_reaction(channel_id, message_id, emoji), remove_own_reaction(channel_id, message_id, emoji), "
         "remove_user_reaction(channel_id, message_id, emoji, user_id), list_reaction_users(channel_id, message_id, emoji, limit?, after?, reaction_type?). "
         "list_messages(channel_id, limit?, before?, after?, around?) [read channel history, including author IDs]. "
         "Server structure: export_server_structure(guild_id), plan_server_structure(guild_id, desired_structure), apply_server_structure(guild_id, desired_structure, plan_id) [apply reviewed plan; no deletion]. "
         "For member_info use the actual guild and user snowflake IDs; do not guess or retry Unknown Member unchanged. "
-        "Every mutating action accepts dry_run:true to preview without executing. Operator scope may deny actions or resources; a preview is not authorization. For complex administration or uncertain writes, load the skill discord-server-admin:administering-discord if available."
+        "Sensitive registered tool calls use the native Hermes approval gate unless a destructive action is explicitly preauthorized. Every mutating action accepts dry_run:true to preview without executing. Operator scope may deny actions or resources; a preview is not authorization. For complex administration or uncertain writes, load the skill discord-server-admin:administering-discord if available."
     ),
     "parameters": {
         "type": "object",
@@ -1647,14 +1717,14 @@ _ROLES_MEMBERS_SCHEMA = {
         "inspect_capabilities(guild_id or channel_id) [read bot permissions and application intent access; advisory only], "
         "inspect_hierarchy(guild_id, role_id?, user_id?) [read bot rank and role/member eligibility; does not grant permissions], "
         "create_role(guild_id, name, color, permissions), "
-        "update_role(guild_id, role_id, ...), delete_role(guild_id, role_id) [requires config "
+        "update_role(guild_id, role_id, ...), delete_role(guild_id, role_id) [requires native approval or config "
         "opt-in], reorder_roles(guild_id, positions:[{id,position}]), "
         "assign_role(guild_id, user_id, role_id), remove_role(guild_id, user_id, role_id), "
         "create_invite(channel_id, max_age, max_uses, temporary), list_invites(guild_id), "
         "revoke_invite(invite_code), list_audit_log(guild_id, limit), "
         "member_info(guild_id, user_id), update_member(guild_id, user_id, nickname, "
-        "timeout_minutes), kick_member(guild_id, user_id) [requires config opt-in], "
-        "ban_member(guild_id, user_id) [requires config opt-in]. "
+        "timeout_minutes), kick_member(guild_id, user_id) [requires native approval or config opt-in], "
+        "ban_member(guild_id, user_id) [requires native approval or config opt-in]. "
         "AutoMod: list_automod_rules(guild_id), get_automod_rule(guild_id, rule_id), "
         "create_automod_rule(guild_id, name, trigger_type, trigger_metadata?, automod_actions, enabled?, exempt_roles?, exempt_channels?), "
         "update_automod_rule(guild_id, rule_id, ...), delete_automod_rule(guild_id, rule_id). "
@@ -1665,7 +1735,7 @@ _ROLES_MEMBERS_SCHEMA = {
         "list_bans(guild_id, limit?, before? or after?), get_ban(guild_id, user_id), unban_member(guild_id, user_id, reason?). "
         "Read-only reports: audit_server_security(guild_id, private_channel_ids?, report_limit?), analyze_server(guild_id, inactive_days?, report_limit?). "
         "For member_info use the actual guild and user snowflake IDs; do not guess or retry Unknown Member unchanged. "
-        "Every mutating action accepts dry_run:true to preview without executing. Operator scope may deny actions or resources; a preview is not authorization. For complex administration or uncertain writes, load the skill discord-server-admin:administering-discord if available."
+        "Sensitive registered tool calls use the native Hermes approval gate unless a destructive action is explicitly preauthorized. Every mutating action accepts dry_run:true to preview without executing. Operator scope may deny actions or resources; a preview is not authorization. For complex administration or uncertain writes, load the skill discord-server-admin:administering-discord if available."
     ),
     "parameters": {
         "type": "object",
@@ -1758,13 +1828,21 @@ _ROLES_MEMBERS_SCHEMA = {
 }
 
 
+def _registered_channels_handler(args: Dict[str, Any], **kwargs: Any) -> str:
+    return _scoped_handler(_channels_impl, _CHANNELS_SCHEMA, args, native_approval=True)
+
+
+def _registered_roles_handler(args: Dict[str, Any], **kwargs: Any) -> str:
+    return _scoped_handler(_roles_members_impl, _ROLES_MEMBERS_SCHEMA, args, native_approval=True)
+
+
 def register(ctx: Any) -> None:
     """Plugin entry point — register both Discord admin tools."""
     ctx.register_tool(
         name="discord_channels",
         toolset="discord_channels",
         schema=_CHANNELS_SCHEMA,
-        handler=_channels_handler,
+        handler=_registered_channels_handler,
         requires_env=["DISCORD_BOT_TOKEN"],
         emoji="🗂️",
         description="Discord channels, threads, messages, webhooks, and permission overwrites",
@@ -1773,7 +1851,7 @@ def register(ctx: Any) -> None:
         name="discord_roles_members",
         toolset="discord_roles_members",
         schema=_ROLES_MEMBERS_SCHEMA,
-        handler=_roles_members_handler,
+        handler=_registered_roles_handler,
         requires_env=["DISCORD_BOT_TOKEN"],
         emoji="🎭",
         description="Discord roles and member management",

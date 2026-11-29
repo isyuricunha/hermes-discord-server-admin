@@ -119,14 +119,16 @@ See [the skill](skills/administering-discord/SKILL.md) and its [workflow referen
 
 The plugin reads the existing bot token from the environment. Never include tokens in tool arguments, chat messages, or bug reports.
 
-Channel deletion, role deletion, kicks, bans and bulk message deletion are disabled by default. To allow individual actions, edit the relevant Hermes profile configuration. The following explicitly keeps all five disabled:
+Channel deletion, role deletion, kicks, bans and bulk message deletion require native Hermes approval by default when invoked through the registered tools. On supported interactive surfaces, Hermes presents its own approval prompt. Routine operations do not require this approval. An explicit destructive-action opt-in still preauthorizes that action, including low-level calls.
+
+The following configuration keeps the preauthorization list empty, so registered destructive operations require approval:
 
 ```yaml
 discord_server_admin:
   destructive_actions: []
 ```
 
-Only add an action name if you intend to allow it. Valid entries are `delete_channel`, `delete_role`, `kick_member`, `ban_member`, and `bulk_delete_messages`. Other mutating actions are not covered by this opt-in list.
+Only add an action name if you intend to allow it. Valid entries are `delete_channel`, `delete_role`, `kick_member`, `ban_member`, and `bulk_delete_messages`. Other mutating actions are not covered by this opt-in list. Elevated permission grants, privileged role assignment, and sensitive structural plans use the native gate independently. See [Native approvals](docs/approvals.md).
 
 Optionally restrict attachments to operator-controlled directories with `discord_server_admin.upload_roots`:
 
@@ -160,7 +162,7 @@ Replace the example IDs with your own Discord snowflakes. Each allowlist is opti
 
 ### Optional hierarchy checks
 
-No extra permission lists or approval steps are required to use the plugin. Ask the agent to inspect its role hierarchy before an administrative operation whenever useful. The `inspect_hierarchy` action is available without configuration.
+No extra permission lists or approval steps are required for routine operations. Ask the agent to inspect its role hierarchy before an administrative operation whenever useful. The `inspect_hierarchy` action is available without configuration.
 
 To automatically check known hierarchy restrictions before supported role and member mutations, optionally set:
 

@@ -1,0 +1,28 @@
+# Native approvals
+
+[Back to README](../README.md) · [Tool reference](reference.md)
+
+The registered Discord administration tools use the same Hermes tool-approval gate as dangerous terminal actions. No separate messaging bot, approval server, or plugin permission enrollment is required. Hermes selects the approval surface, such as Telegram or a compatible CLI.
+
+## When approval is required
+
+- Deleting a channel or role, kicking or banning a member, and bulk-deleting selected messages, unless the action is explicitly preauthorized by the existing destructive_actions setting.
+- Creating or updating a role or setting a channel overwrite with elevated permission bits, including administrator, server/role/channel/webhook management and member moderation. Unknown permission bits are also treated as sensitive.
+- Assigning a role that currently has these elevated permissions.
+- Applying a structural plan that actually sets elevated role permissions or moves an existing channel to a different parent.
+
+Routine reads, ordinary messages, regular channel creation and offline dry runs do not prompt. Role assignment inspects the target role before dispatch. Structural plans only perform an additional read-only diff when their definition might contain sensitive changes; unchanged exported metadata alone does not trigger approval.
+
+The approval summary uses neutral action labels and resource IDs, not user-defined text, secrets or a particular agent's identity. Review the target and any planned diff before accepting. The rule key is a SHA-256 fingerprint of the exact tool, arguments and relevant permission evidence. Session and permanent approval choices are managed by Hermes and do not approve unrelated targets or modified payloads.
+
+## Policy and compatibility
+
+The registered handler calls the native tools.approval.request_tool_approval gate after static validation, scope checks and an offline mutation preview. This avoids treating a pre_tool_call directive as a trusted grant after other hooks may rewrite arguments. Approval is not a new model-visible tool parameter. The adapter currently depends on internal Hermes approval functions, including the _presence helper. The public pre-tool hook does not expose a verified approval receipt to the registered handler. The Hermes plugin validator reports a private-core-import compatibility warning for this adapter; this is a deliberate, documented compatibility boundary, not a public stable ABI. Support is checked at runtime and unavailable or incompatible hosts fail closed for approval-required operations. The existing destructive_actions opt-in remains available on older hosts and in noninteractive automation for the five preauthorized actions.
+
+If approvals are disabled, YOLO is active, no interactive approval surface is available, the request is denied, or the gate fails, approval-required operations are blocked rather than silently preauthorized. The plugin does not change Hermes approval settings. Direct low-level handler calls retain the original destructive-action guard; they are not a substitute for the registered agent tools or their elevated-permission policy.
+
+After approval, the plugin checks credentials and scope again, and rechecks elevated role-assignment permissions. Structural apply continues to check its plan fingerprint, hierarchy and write receipts. These checks cannot make Discord mutations atomic, and they do not replace Discord's permissions. Other direct API clients, native tools and unrelated plugin tools have their own policies. This policy does not classify every possible change in server visibility.
+
+If a user denies a request or does not respond, do not retry through another tool or change configuration to bypass the decision. Preview or inspect instead.
+
+See [Hermes event hooks](https://hermes-agent.nousresearch.com/docs/user-guide/features/hooks) and [Hermes approval implementation](https://github.com/NousResearch/hermes-agent/blob/main/tools/approval.py).

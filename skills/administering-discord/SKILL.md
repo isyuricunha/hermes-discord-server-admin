@@ -18,7 +18,7 @@ Use the Discord tools already available in the session. The bot's existing Disco
 
 1. Resolve the target from trusted session context or the smallest relevant read. Prefer known IDs over repeated discovery. Never guess snowflakes or assume similarly named channels are identical.
 2. For a clear, authorized routine action, execute directly. A preview is useful when requested, for ambiguous changes, or for bulk and high-impact work. Avoid mandatory preflight chains for ordinary messages, role assignments or channel edits.
-3. Use `dry_run: true` for previews; an offline preview does not verify live authorization. Preserve existing approval requirements and the plugin's destructive-action opt-ins. Do not change configuration to get around a restriction.
+3. Use `dry_run: true` for previews; an offline preview does not verify live authorization. Sensitive registered operations may open the native Hermes approval prompt. Wait for the result, respect refusal or timeout, and do not change configuration or use another tool to bypass the gate.
 4. Verify important outcomes with returned IDs or targeted reads; report what succeeded, what failed, and any partial results.
 
 ## Diagnose only when useful
