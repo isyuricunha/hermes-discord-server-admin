@@ -2,6 +2,28 @@
 
 <!-- version list -->
 
+## v1.7.0 (2026-11-29)
+
+### Bug Fixes
+
+- **approval**: Follow canonical Hermes approval decisions
+  ([`e836f64`](https://github.com/isyuricunha/hermes-discord-server-admin/commit/e836f641581e317fa6bf313a45ca74efb7da799b))
+
+- **approval**: Log sanitized native gate failure categories
+  ([`202dde7`](https://github.com/isyuricunha/hermes-discord-server-admin/commit/202dde7100acf896bff95c46c58b5f8bdb7ba81b))
+
+### Features
+
+- **approval**: Explain Discord targets impacts and refusal outcomes
+  ([`5120f92`](https://github.com/isyuricunha/hermes-discord-server-admin/commit/5120f9222669af90ff32a7682f8620418983b79e))
+
+- **approval**: Request native consent for sensitive Discord operations
+  ([`719fda2`](https://github.com/isyuricunha/hermes-discord-server-admin/commit/719fda2b4b850a03bc048f9d7951f026f5d7f28c))
+
+- **channels**: Preserve explicit permissions during recreation
+  ([`9cb1d49`](https://github.com/isyuricunha/hermes-discord-server-admin/commit/9cb1d4947a981216ff7270b733ccdb3aa0f5ff38))
+
+
 ## v1.6.0 (2026-11-29)
 
 ### Bug Fixes
