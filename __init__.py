@@ -65,6 +65,7 @@ from .attachments import upload_paths, metadata as attachment_metadata, Attachme
 from .admin_common import AdminError, uncertain as admin_uncertain
 from .automod import ACTIONS as AUTOMOD_ACTIONS, READ as AUTOMOD_READ, execute as manage_automod
 from .scheduled_events import ACTIONS as EVENT_ACTIONS, READ as EVENT_READ, execute as manage_event
+from .reporting import ACTIONS as REPORT_ACTIONS, execute as report_server
 from .moderation import (GUILD_ACTIONS as BAN_ACTIONS, CHANNEL_ACTIONS as MOD_CHANNEL_ACTIONS,
                          guild_execute as manage_bans, channel_execute as manage_moderation)
 
@@ -1256,6 +1257,14 @@ def _roles_members_impl(args: Dict[str, Any], **_kw: Any) -> str:
             raise
 
     try:
+        if action in REPORT_ACTIONS:
+            try:
+                return tool_result(**report_server(action, args,
+                    lambda verb, route: _discord_request(verb, route, token),
+                    lambda exc: isinstance(exc, DiscordAPIError) and exc.status in (403, 404)))
+            except AdminError as exc:
+                return tool_error(str(exc))
+
         if action in AUTOMOD_ACTIONS | EVENT_ACTIONS | BAN_ACTIONS:
             try:
                 handler = manage_automod if action in AUTOMOD_ACTIONS else manage_event if action in EVENT_ACTIONS else manage_bans
@@ -1633,6 +1642,7 @@ _ROLES_MEMBERS_SCHEMA = {
         "update_scheduled_event(guild_id, event_id, ...), delete_scheduled_event(guild_id, event_id), "
         "list_event_users(guild_id, event_id, limit?, before? or after?). "
         "list_bans(guild_id, limit?, before? or after?), get_ban(guild_id, user_id), unban_member(guild_id, user_id, reason?). "
+        "Read-only reports: audit_server_security(guild_id, private_channel_ids?, report_limit?), analyze_server(guild_id, inactive_days?, report_limit?). "
         "For member_info use the actual guild and user snowflake IDs; do not guess or retry Unknown Member unchanged. "
         "Every mutating action accepts dry_run:true to preview without executing. Operator scope may deny actions or resources; a preview is not authorization. For complex administration or uncertain writes, load the skill discord-server-admin:administering-discord if available."
     ),
@@ -1647,12 +1657,15 @@ _ROLES_MEMBERS_SCHEMA = {
                     "assign_role", "remove_role",
                     "create_invite", "list_invites", "revoke_invite", "list_audit_log",
                     "update_member", "kick_member", "ban_member",
-                    *sorted(AUTOMOD_ACTIONS), *sorted(EVENT_ACTIONS), *sorted(BAN_ACTIONS),
+                    *sorted(AUTOMOD_ACTIONS), *sorted(EVENT_ACTIONS), *sorted(BAN_ACTIONS), *sorted(REPORT_ACTIONS),
                 ],
             },
             "guild_id": {"type": "string"},
             "channel_id": {"type": ["string", "null"]},
             "role_id": {"type": "string"},
+            "private_channel_ids": {"type": "array", "maxItems": 100, "items": {"type": "string"}, "description": "Optional channels expected to be private from @everyone"},
+            "inactive_days": {"type": "integer", "minimum": 1, "maximum": 365, "description": "Activity hint threshold, default 30"},
+            "report_limit": {"type": "integer", "minimum": 1, "maximum": 200, "description": "Maximum detail rows per report section, default 100"},
             "event_id": {"type": "string"},
             "entity_type": {"type": "integer", "enum": [1, 2, 3], "description": "1 stage, 2 voice, 3 external"},
             "scheduled_start_time": {"type": "string"},
