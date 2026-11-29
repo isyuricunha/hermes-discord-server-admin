@@ -144,6 +144,10 @@ def _destructive_allowed(action: str) -> bool:
 # ---------------------------------------------------------------------------
 
 
+class InputValidationError(ValueError):
+    """A local input error whose message is safe to return to the caller."""
+
+
 class DiscordAPIError(Exception):
     def __init__(self, status: int, body: str, retry_after: float | None = None):
         self.status = status
@@ -246,18 +250,18 @@ def _discord_upload_file(
     a plain JSON body (as used everywhere else in this plugin) cannot carry file bytes."""
     filename = os.path.basename(file_path)
     if not filename or any(ord(char) < 32 or ord(char) == 127 for char in filename):
-        raise ValueError("Attachment filename contains invalid control characters.")
+        raise InputValidationError("Attachment filename contains invalid control characters.")
     flags = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0)
     fd = os.open(file_path, flags)
     with os.fdopen(fd, "rb") as fh:
         metadata = os.fstat(fh.fileno())
         if not stat.S_ISREG(metadata.st_mode):
-            raise ValueError("Attachment must be a regular file.")
+            raise InputValidationError("Attachment must be a regular file.")
         if metadata.st_size > _MAX_UPLOAD_BYTES:
-            raise ValueError(f"File is {metadata.st_size} bytes, exceeds the {_MAX_UPLOAD_BYTES}-byte upload cap.")
+            raise InputValidationError(f"File is {metadata.st_size} bytes, exceeds the {_MAX_UPLOAD_BYTES}-byte upload cap.")
         file_bytes = fh.read(_MAX_UPLOAD_BYTES + 1)
         if len(file_bytes) > _MAX_UPLOAD_BYTES:
-            raise ValueError(f"File exceeds the {_MAX_UPLOAD_BYTES}-byte upload cap.")
+            raise InputValidationError(f"File exceeds the {_MAX_UPLOAD_BYTES}-byte upload cap.")
     header_filename = filename.replace(chr(92), chr(92) * 2).replace('"', chr(92) + '"')
     import mimetypes
     import uuid
@@ -351,24 +355,24 @@ def _resolve_color(value: Any) -> Optional[int]:
         return value
     if isinstance(value, str) and re.fullmatch(r"#?[0-9a-fA-F]{6}", value.strip()):
         return int(value.strip().lstrip("#"), 16)
-    raise ValueError("color must be a six-digit hex color or integer from 0 to 16777215.")
+    raise InputValidationError("color must be a six-digit hex color or integer from 0 to 16777215.")
 
 
 def _resolve_permissions(names: Optional[List[str]], raw: Optional[int]) -> Optional[str]:
     """Combine named permissions + an optional raw bitfield into a Discord permission string."""
     if raw is not None:
         if type(raw) is not int or raw < 0:
-            raise ValueError("Raw permissions must be a non-negative integer.")
+            raise InputValidationError("Raw permissions must be a non-negative integer.")
         bits = raw
         logger.info("discord-server-admin: raw permission bitfield used explicitly: %s", bits)
     else:
         bits = 0
     if names is not None:
         if not isinstance(names, list):
-            raise ValueError("Named permissions must be a list.")
+            raise InputValidationError("Named permissions must be a list.")
         for name in names:
             if not isinstance(name, str) or name.strip().lower() not in PERMISSION_BITS:
-                raise ValueError("Unknown permission name; use a supported name or explicit raw bitfield.")
+                raise InputValidationError("Unknown permission name; use a supported name or explicit raw bitfield.")
             bits |= PERMISSION_BITS[name.strip().lower()]
     if raw is None and names is None:
         return None
@@ -422,7 +426,7 @@ def _read_guild_channel(channel_id: str, token: str) -> dict[str, Any]:
         or not _is_snowflake(channel.get("guild_id"))
         or type(channel.get("type")) is not int
     ):
-        raise ValueError("Unverified Discord guild channel response.")
+        raise InputValidationError("Unverified Discord guild channel response.")
     return channel
 
 
@@ -581,18 +585,18 @@ def _validate_target_ids(args: dict[str, Any]) -> None:
                 "webhook_id", "message_id", "reply_to_message_id", "category_id",
                 "archive_category_id", "before", "after", "around"):
         if key in args and not (key == "category_id" and args[key] is None) and not _is_snowflake(args[key]):
-            raise ValueError(f"{key} must be a Discord snowflake string.")
+            raise InputValidationError(f"{key} must be a Discord snowflake string.")
     if "invite_code" in args and (
         not isinstance(args["invite_code"], str)
         or not re.fullmatch(r"[A-Za-z0-9_-]{1,100}", args["invite_code"])
     ):
-        raise ValueError("invite_code must be a single Discord invite code.")
+        raise InputValidationError("invite_code must be a single Discord invite code.")
 
 
 def _validate_common_fields(args: dict[str, Any]) -> None:
     for field in ("nsfw", "hoist", "mentionable", "temporary"):
         if field in args and args[field] is not None and type(args[field]) is not bool:
-            raise ValueError(f"{field} must be a boolean.")
+            raise InputValidationError(f"{field} must be a boolean.")
     for field, lower, upper in (
         ("limit", 1, 100), ("slowmode_seconds", 0, 21600),
         ("position", 0, None), ("user_limit", 0, 10000),
@@ -603,23 +607,23 @@ def _validate_common_fields(args: dict[str, Any]) -> None:
         if value is not None and (
             type(value) is not int or value < lower or (upper is not None and value > upper)
         ):
-            raise ValueError(f"{field} is outside the supported integer range.")
+            raise InputValidationError(f"{field} is outside the supported integer range.")
     if "name" in args and (
         not isinstance(args["name"], str) or not args["name"].strip() or len(args["name"]) > 100
     ):
-        raise ValueError("name must be a non-empty string of up to 100 characters.")
+        raise InputValidationError("name must be a non-empty string of up to 100 characters.")
     for field in ("topic", "nickname", "content", "file_path"):
         value = args.get(field)
         if value is not None and not isinstance(value, str):
-            raise ValueError(f"{field} must be a string.")
+            raise InputValidationError(f"{field} must be a string.")
     timeout = args.get("timeout_minutes")
     if timeout is not None and (
         type(timeout) not in (int, float) or not 0 <= timeout <= 40320
     ):
-        raise ValueError("timeout_minutes must be between 0 and 40320 (28 days).")
+        raise InputValidationError("timeout_minutes must be between 0 and 40320 (28 days).")
     duration = args.get("default_auto_archive_duration")
     if duration is not None and (type(duration) is not int or duration not in (60, 1440, 4320, 10080)):
-        raise ValueError("default_auto_archive_duration must be 60, 1440, 4320 or 10080.")
+        raise InputValidationError("default_auto_archive_duration must be 60, 1440, 4320 or 10080.")
 
 
 def _validate_positions(positions: Any) -> None:
@@ -629,11 +633,13 @@ def _validate_positions(positions: Any) -> None:
                 or not _is_snowflake(entry.get("id"))
                 or type(entry.get("position")) is not int or entry["position"] < 0
                 or entry["id"] in seen):
-            raise ValueError("positions requires distinct snowflake IDs and non-negative integer positions.")
+            raise InputValidationError("positions requires distinct snowflake IDs and non-negative integer positions.")
         seen.add(entry["id"])
 
 
 def _channels_handler(args: Dict[str, Any], **_kw: Any) -> str:
+    if not isinstance(args, dict):
+        return tool_error("Arguments must be an object.")
     action = str(args.get("action") or "").strip()
     token = _get_bot_token()
     if not token:
@@ -643,7 +649,7 @@ def _channels_handler(args: Dict[str, Any], **_kw: Any) -> str:
         _validate_target_ids(args)
         _validate_common_fields(args)
         if "dry_run" in args and type(args["dry_run"]) is not bool:
-            raise ValueError("dry_run must be a boolean.")
+            raise InputValidationError("dry_run must be a boolean.")
     except ValueError as exc:
         return tool_error(str(exc))
 
@@ -890,7 +896,7 @@ def _channels_handler(args: Dict[str, Any], **_kw: Any) -> str:
     except Exception as exc:
         if action in ("get_channel", "create_thread") and isinstance(exc, (OSError, HTTPException, ValueError)):
             return tool_error("Could not verify the Discord guild channel.")
-        if isinstance(exc, ValueError) and not isinstance(exc, (UnicodeError, json.JSONDecodeError)):
+        if isinstance(exc, InputValidationError):
             return tool_error(str(exc))
         return tool_error(f"discord_channels failed: {type(exc).__name__}.")
 
@@ -901,6 +907,8 @@ def _channels_handler(args: Dict[str, Any], **_kw: Any) -> str:
 
 
 def _roles_members_handler(args: Dict[str, Any], **_kw: Any) -> str:
+    if not isinstance(args, dict):
+        return tool_error("Arguments must be an object.")
     action = str(args.get("action") or "").strip()
     token = _get_bot_token()
     if not token:
@@ -910,7 +918,7 @@ def _roles_members_handler(args: Dict[str, Any], **_kw: Any) -> str:
         _validate_target_ids(args)
         _validate_common_fields(args)
         if "dry_run" in args and type(args["dry_run"]) is not bool:
-            raise ValueError("dry_run must be a boolean.")
+            raise InputValidationError("dry_run must be a boolean.")
     except ValueError as exc:
         return tool_error(str(exc))
 
@@ -1094,7 +1102,7 @@ def _roles_members_handler(args: Dict[str, Any], **_kw: Any) -> str:
                 )
         return _public_api_error(action, exc)
     except Exception as exc:
-        if isinstance(exc, ValueError) and not isinstance(exc, (UnicodeError, json.JSONDecodeError)):
+        if isinstance(exc, InputValidationError):
             return tool_error(str(exc))
         return tool_error(f"discord_roles_members failed: {type(exc).__name__}.")
 

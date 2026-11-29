@@ -327,3 +327,18 @@ def test_round_18_transport_error_not_echoed(plugin):
         assert "fixture-secret-path" not in json.dumps(r)
         assert "error" in r
 
+
+
+
+@pytest.mark.parametrize("roles",[False,True])
+def test_round_19_external_value_error_not_echoed(plugin,roles):
+    with patch.object(plugin,"_discord_request",side_effect=ValueError("fixture-secret-value")):
+        result=call(plugin,"list_roles" if roles else "list_channels",roles=roles,guild_id="1")
+        assert "fixture-secret-value" not in json.dumps(result)
+        assert "error" in result
+
+@pytest.mark.parametrize("bad",[None,[],42,"action"])
+def test_round_19_malformed_argument_object(plugin,bad):
+    for handler in (plugin._channels_handler,plugin._roles_members_handler):
+        assert "error" in json.loads(handler(bad))
+
