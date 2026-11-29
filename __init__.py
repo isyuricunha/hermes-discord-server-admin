@@ -308,8 +308,24 @@ def _enrich_403(action: str, body: str) -> str:
     }
     hint = hints.get(action)
     if hint:
-        return f"Missing permission {hint} (or role hierarchy — the bot's role must sit above any role it manages). Raw: {body}"
-    return body
+        return f"Missing permission {hint} (or role hierarchy: the bot's role must sit above any role it manages)."
+    return "Discord denied the request. Check the bot's permissions and role hierarchy."
+
+def _public_api_error(action: str, exc: DiscordAPIError) -> str:
+    try:
+        payload = json.loads(exc.body)
+    except (TypeError, ValueError):
+        payload = {}
+    code = payload.get("code") if isinstance(payload, dict) else None
+    details: dict[str, Any] = {"http_status": exc.status}
+    if type(code) is int:
+        details["discord_code"] = code
+    if exc.status == 429:
+        details["retry_after"] = exc.retry_after
+        return tool_error("Discord rate limit reached. Wait before retrying.", **details)
+    if exc.status == 403:
+        return tool_error(_enrich_403(action, ""), **details)
+    return tool_error(f"Discord API error ({exc.status}).", **details)
 
 
 # ---------------------------------------------------------------------------
@@ -446,6 +462,8 @@ def _unconfirmed_thread_write(
     extra = {}
     if isinstance(exc, DiscordAPIError):
         extra["http_status"] = exc.status
+        if exc.status == 429:
+            extra["retry_after"] = exc.retry_after
         if exc.status == 403 and permission:
             message += f" Check the bot's {permission} permission in the target channel."
     return tool_error(message, retry_safe=False, **receipt, **extra)
@@ -865,18 +883,16 @@ def _channels_handler(args: Dict[str, Any], **_kw: Any) -> str:
     except KeyError as exc:
         return tool_error(f"Missing required argument: {exc}")
     except DiscordAPIError as exc:
-        if action in ("get_channel", "create_thread"):
+        if action in ("get_channel", "create_thread") and exc.status != 429:
             return tool_error("Could not read the Discord guild channel. Check the ID and VIEW_CHANNEL permission.",
                               http_status=exc.status)
-        if exc.status == 429:
-            return tool_error("Discord rate limit reached. Wait before retrying.", http_status=429, retry_after=exc.retry_after)
-        if exc.status == 403:
-            return tool_error(_enrich_403(action, exc.body))
-        return tool_error(f"Discord API error ({exc.status}): {exc.body[:500]}")
+        return _public_api_error(action, exc)
     except Exception as exc:
         if action in ("get_channel", "create_thread") and isinstance(exc, (OSError, HTTPException, ValueError)):
             return tool_error("Could not verify the Discord guild channel.")
-        return tool_error(f"discord_channels failed: {type(exc).__name__}: {exc}")
+        if isinstance(exc, ValueError) and not isinstance(exc, (UnicodeError, json.JSONDecodeError)):
+            return tool_error(str(exc))
+        return tool_error(f"discord_channels failed: {type(exc).__name__}.")
 
 
 # ---------------------------------------------------------------------------
@@ -1076,13 +1092,11 @@ def _roles_members_handler(args: Dict[str, Any], **_kw: Any) -> str:
                     "Unknown Member: this user is not a member of the specified guild, or the user/guild ID is incorrect. Verify the guild and actual user ID from trusted context; do not retry the unchanged lookup.",
                     discord_code=10007, http_status=404, retryable=False,
                 )
-        if exc.status == 429:
-            return tool_error("Discord rate limit reached. Wait before retrying.", http_status=429, retry_after=exc.retry_after)
-        if exc.status == 403:
-            return tool_error(_enrich_403(action, exc.body))
-        return tool_error(f"Discord API error ({exc.status}): {exc.body[:500]}")
+        return _public_api_error(action, exc)
     except Exception as exc:
-        return tool_error(f"discord_roles_members failed: {type(exc).__name__}: {exc}")
+        if isinstance(exc, ValueError) and not isinstance(exc, (UnicodeError, json.JSONDecodeError)):
+            return tool_error(str(exc))
+        return tool_error(f"discord_roles_members failed: {type(exc).__name__}.")
 
 
 # ---------------------------------------------------------------------------

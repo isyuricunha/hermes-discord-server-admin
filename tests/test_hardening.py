@@ -307,3 +307,23 @@ def test_round_17_redirects_denied(plugin):
     for code in (301,302,303,307,308):
         assert handler.redirect_request(req,None,code,"redirect",{},"https://example.invalid/collect") is None
 
+
+
+
+@pytest.mark.parametrize("roles,action,args",[
+ (False,"list_messages",{"channel_id":"1"}),(True,"list_roles",{"guild_id":"1"}),
+])
+@pytest.mark.parametrize("status",[400,403,500])
+def test_round_18_api_error_does_not_echo_body(plugin,roles,action,args,status):
+    with patch.object(plugin,"_discord_request",side_effect=plugin.DiscordAPIError(status,'{"code":50013,"message":"fixture-secret-body"}')):
+        r=call(plugin,action,roles=roles,**args)
+        assert "fixture-secret-body" not in json.dumps(r)
+        assert r["http_status"]==status
+        assert r["discord_code"]==50013
+
+def test_round_18_transport_error_not_echoed(plugin):
+    with patch.object(plugin,"_discord_request",side_effect=OSError("fixture-secret-path")):
+        r=call(plugin,"list_channels",guild_id="1")
+        assert "fixture-secret-path" not in json.dumps(r)
+        assert "error" in r
+
