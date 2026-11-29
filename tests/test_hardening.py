@@ -36,3 +36,16 @@ def test_round_01_invalid_ids(plugin, action, roles, field):
         assert field in result["error"]
         request.assert_not_called()
 
+
+
+
+@pytest.mark.parametrize("roles,action,options", [
+    (False,"create_channel",{"guild_id":"1","name":"general"}),
+    (True,"create_role",{"guild_id":"1","name":"helper"}),
+])
+@pytest.mark.parametrize("bad", ["false",0,1,None,[],{}])
+def test_round_02_strict_dry_run(plugin, roles, action, options, bad):
+    with patch.object(plugin, "_discord_request") as request:
+        assert "dry_run" in call(plugin,action,roles=roles,dry_run=bad,**options)["error"]
+        request.assert_not_called()
+

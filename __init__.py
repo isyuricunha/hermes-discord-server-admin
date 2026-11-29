@@ -548,6 +548,8 @@ def _channels_handler(args: Dict[str, Any], **_kw: Any) -> str:
 
     try:
         _validate_target_ids(args)
+        if "dry_run" in args and type(args["dry_run"]) is not bool:
+            raise ValueError("dry_run must be a boolean.")
     except ValueError as exc:
         return tool_error(str(exc))
 
@@ -786,6 +788,8 @@ def _roles_members_handler(args: Dict[str, Any], **_kw: Any) -> str:
 
     try:
         _validate_target_ids(args)
+        if "dry_run" in args and type(args["dry_run"]) is not bool:
+            raise ValueError("dry_run must be a boolean.")
     except ValueError as exc:
         return tool_error(str(exc))
 
