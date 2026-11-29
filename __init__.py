@@ -66,6 +66,7 @@ from .admin_common import AdminError, uncertain as admin_uncertain
 from .automod import ACTIONS as AUTOMOD_ACTIONS, READ as AUTOMOD_READ, execute as manage_automod
 from .scheduled_events import ACTIONS as EVENT_ACTIONS, READ as EVENT_READ, execute as manage_event
 from .reporting import ACTIONS as REPORT_ACTIONS, execute as report_server
+from .structure import ACTIONS as STRUCTURE_ACTIONS, execute as manage_structure
 from .moderation import (GUILD_ACTIONS as BAN_ACTIONS, CHANNEL_ACTIONS as MOD_CHANNEL_ACTIONS,
                          guild_execute as manage_bans, channel_execute as manage_moderation)
 
@@ -1257,6 +1258,15 @@ def _roles_members_impl(args: Dict[str, Any], **_kw: Any) -> str:
             raise
 
     try:
+        if action in STRUCTURE_ACTIONS:
+            try:
+                policy = Scope(_load_config())
+                with _rate_limits.lock:
+                    return tool_result(**manage_structure(action, args, admin_request,
+                        lambda operation: policy.actions is None or operation in policy.actions))
+            except (AdminError, HierarchyError, ScopeError) as exc:
+                return tool_error(str(exc))
+
         if action in REPORT_ACTIONS:
             try:
                 return tool_result(**report_server(action, args,
@@ -1523,6 +1533,7 @@ _CHANNELS_SCHEMA = {
         "add_reaction(channel_id, message_id, emoji), remove_own_reaction(channel_id, message_id, emoji), "
         "remove_user_reaction(channel_id, message_id, emoji, user_id), list_reaction_users(channel_id, message_id, emoji, limit?, after?, reaction_type?). "
         "list_messages(channel_id, limit?, before?, after?, around?) [read channel history, including author IDs]. "
+        "Server structure: export_server_structure(guild_id), plan_server_structure(guild_id, desired_structure), apply_server_structure(guild_id, desired_structure, plan_id) [apply reviewed plan; no deletion]. "
         "For member_info use the actual guild and user snowflake IDs; do not guess or retry Unknown Member unchanged. "
         "Every mutating action accepts dry_run:true to preview without executing. Operator scope may deny actions or resources; a preview is not authorization. For complex administration or uncertain writes, load the skill discord-server-admin:administering-discord if available."
     ),
@@ -1657,12 +1668,24 @@ _ROLES_MEMBERS_SCHEMA = {
                     "assign_role", "remove_role",
                     "create_invite", "list_invites", "revoke_invite", "list_audit_log",
                     "update_member", "kick_member", "ban_member",
-                    *sorted(AUTOMOD_ACTIONS), *sorted(EVENT_ACTIONS), *sorted(BAN_ACTIONS), *sorted(REPORT_ACTIONS),
+                    *sorted(AUTOMOD_ACTIONS), *sorted(EVENT_ACTIONS), *sorted(BAN_ACTIONS), *sorted(REPORT_ACTIONS), *sorted(STRUCTURE_ACTIONS),
                 ],
             },
             "guild_id": {"type": "string"},
             "channel_id": {"type": ["string", "null"]},
             "role_id": {"type": "string"},
+            "desired_structure": {"type": "object", "description": "Version 1 structural definition; see bundled skill reference", "properties": {
+                "version": {"type": "integer", "enum": [1]}, "guild_id": {"type": "string"},
+                "roles": {"type": "array", "items": {"type": "object", "properties": {
+                    "id": {"type": "string"}, "key": {"type": "string"}, "name": {"type": "string"},
+                    "permissions": {"type": "string"}, "hoist": {"type": "boolean"}, "mentionable": {"type": "boolean"},
+                    "managed": {"type": "boolean"}, "position": {"type": "integer"}}, "additionalProperties": False}},
+                "channels": {"type": "array", "items": {"type": "object", "properties": {
+                    "id": {"type": "string"}, "key": {"type": "string"}, "name": {"type": "string"},
+                    "type": {"type": "integer"}, "parent_id": {"type": ["string", "null"]}, "parent_key": {"type": "string"},
+                    "position": {"type": "integer"}, "overwrite_digest": {"type": "string"}}, "additionalProperties": False}}
+                }, "required": ["version"], "additionalProperties": False},
+            "plan_id": {"type": "string", "description": "Exact SHA-256 identifier returned by plan_server_structure"},
             "private_channel_ids": {"type": "array", "maxItems": 100, "items": {"type": "string"}, "description": "Optional channels expected to be private from @everyone"},
             "inactive_days": {"type": "integer", "minimum": 1, "maximum": 365, "description": "Activity hint threshold, default 30"},
             "report_limit": {"type": "integer", "minimum": 1, "maximum": 200, "description": "Maximum detail rows per report section, default 100"},
