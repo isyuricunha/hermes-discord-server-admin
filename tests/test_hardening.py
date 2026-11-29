@@ -532,6 +532,9 @@ _ROLE_DRY_RUNS = {
     "create_automod_rule": {"guild_id":"1","name":"filter","trigger_type":3,"automod_actions":[{"type":1}]},
     "update_automod_rule": {"guild_id":"1","rule_id":"2","enabled":False},
     "delete_automod_rule": {"guild_id":"1","rule_id":"2"},
+    "create_scheduled_event": {"guild_id":"1","name":"event","entity_type":2,"channel_id":"2","scheduled_start_time":"2030-01-01T12:00:00Z"},
+    "update_scheduled_event": {"guild_id":"1","event_id":"2","status":4},
+    "delete_scheduled_event": {"guild_id":"1","event_id":"2"},
 }
 
 @pytest.mark.parametrize("roles,action,options",[
@@ -553,4 +556,4 @@ def test_round_28_mutation_matrix_covers_schema(plugin):
     channels=set(plugin._CHANNELS_SCHEMA["parameters"]["properties"]["action"]["enum"])
     roles=set(plugin._ROLES_MEMBERS_SCHEMA["parameters"]["properties"]["action"]["enum"])
     assert set(_CHANNEL_DRY_RUNS) == channels-{"list_channels","list_categories","list_channel_permissions","get_channel","list_webhooks","list_messages","list_active_threads","list_archived_threads","list_thread_members","list_forum_tags"}
-    assert set(_ROLE_DRY_RUNS) == roles-{"list_roles","member_info","list_invites","list_audit_log","inspect_permissions","inspect_hierarchy","inspect_capabilities","list_automod_rules","get_automod_rule"}
+    assert set(_ROLE_DRY_RUNS) == roles-{"list_roles","member_info","list_invites","list_audit_log","inspect_permissions","inspect_hierarchy","inspect_capabilities","list_automod_rules","get_automod_rule","list_scheduled_events","get_scheduled_event","list_event_users"}

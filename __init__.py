@@ -64,6 +64,7 @@ from .embeds import validate_embeds, embed_schema, EmbedError
 from .attachments import upload_paths, metadata as attachment_metadata, AttachmentError
 from .admin_common import AdminError, uncertain as admin_uncertain
 from .automod import ACTIONS as AUTOMOD_ACTIONS, READ as AUTOMOD_READ, execute as manage_automod
+from .scheduled_events import ACTIONS as EVENT_ACTIONS, READ as EVENT_READ, execute as manage_event
 
 logger = logging.getLogger(__name__)
 _rate_limits = RateLimits(clock=time.monotonic)
@@ -663,7 +664,7 @@ def _validate_target_ids(args: dict[str, Any]) -> None:
     for key in ("guild_id", "channel_id", "role_id", "user_id", "target_id",
                 "webhook_id", "message_id", "reply_to_message_id", "category_id",
                 "archive_category_id", "before", "after", "around"):
-        if key in args and not (key == "category_id" and args[key] is None) and not _is_snowflake(args[key]):
+        if key in args and not (args[key] is None and (key == "category_id" or (key == "channel_id" and args.get("action") in ("create_scheduled_event", "update_scheduled_event")))) and not _is_snowflake(args[key]):
             raise InputValidationError(f"{key} must be a Discord snowflake string.")
     if "invite_code" in args and (
         not isinstance(args["invite_code"], str)
@@ -1151,7 +1152,7 @@ def _inspect_permissions(args: dict[str, Any], token: str) -> str:
 _AUDITED_ROLE_ACTIONS = frozenset({
     "create_role", "update_role", "delete_role", "reorder_roles",
     "assign_role", "remove_role", "update_member", "kick_member", "ban_member",
-}) | (AUTOMOD_ACTIONS - AUTOMOD_READ)
+}) | (AUTOMOD_ACTIONS - AUTOMOD_READ) | (EVENT_ACTIONS - EVENT_READ)
 
 
 def _roles_members_handler(args: Dict[str, Any], **kwargs: Any) -> str:
@@ -1222,9 +1223,10 @@ def _roles_members_impl(args: Dict[str, Any], **_kw: Any) -> str:
             raise
 
     try:
-        if action in AUTOMOD_ACTIONS:
+        if action in AUTOMOD_ACTIONS | EVENT_ACTIONS:
             try:
-                return result(**manage_automod(action, args, admin_request))
+                handler = manage_automod if action in AUTOMOD_ACTIONS else manage_event
+                return result(**handler(action, args, admin_request))
             except AdminWriteUnconfirmed as exc:
                 data = admin_uncertain()
                 if exc.status is not None:
@@ -1586,6 +1588,10 @@ _ROLES_MEMBERS_SCHEMA = {
         "AutoMod: list_automod_rules(guild_id), get_automod_rule(guild_id, rule_id), "
         "create_automod_rule(guild_id, name, trigger_type, trigger_metadata?, automod_actions, enabled?, exempt_roles?, exempt_channels?), "
         "update_automod_rule(guild_id, rule_id, ...), delete_automod_rule(guild_id, rule_id). "
+        "Events: list_scheduled_events(guild_id), get_scheduled_event(guild_id, event_id), "
+        "create_scheduled_event(guild_id, name, entity_type, scheduled_start_time, scheduled_end_time?, channel_id?, location?, description?), "
+        "update_scheduled_event(guild_id, event_id, ...), delete_scheduled_event(guild_id, event_id), "
+        "list_event_users(guild_id, event_id, limit?, before? or after?). "
         "For member_info use the actual guild and user snowflake IDs; do not guess or retry Unknown Member unchanged. "
         "Every mutating action accepts dry_run:true to preview without executing. Operator scope may deny actions or resources; a preview is not authorization. For complex administration or uncertain writes, load the skill discord-server-admin:administering-discord if available."
     ),
@@ -1600,12 +1606,21 @@ _ROLES_MEMBERS_SCHEMA = {
                     "assign_role", "remove_role",
                     "create_invite", "list_invites", "revoke_invite", "list_audit_log",
                     "update_member", "kick_member", "ban_member",
-                    *sorted(AUTOMOD_ACTIONS),
+                    *sorted(AUTOMOD_ACTIONS), *sorted(EVENT_ACTIONS),
                 ],
             },
             "guild_id": {"type": "string"},
-            "channel_id": {"type": "string"},
+            "channel_id": {"type": ["string", "null"]},
             "role_id": {"type": "string"},
+            "event_id": {"type": "string"},
+            "entity_type": {"type": "integer", "enum": [1, 2, 3], "description": "1 stage, 2 voice, 3 external"},
+            "scheduled_start_time": {"type": "string"},
+            "scheduled_end_time": {"type": "string"},
+            "location": {"type": "string"},
+            "description": {"type": ["string", "null"]},
+            "status": {"type": "integer", "enum": [1, 2, 3, 4]},
+            "before": {"type": "string"},
+            "after": {"type": "string"},
             "rule_id": {"type": "string"},
             "trigger_type": {"type": "integer", "enum": [1, 3, 4, 5, 6]},
             "event_type": {"type": "integer", "enum": [1, 2]},
