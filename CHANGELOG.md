@@ -2,6 +2,45 @@
 
 <!-- version list -->
 
+## v1.6.0 (2026-11-29)
+
+### Bug Fixes
+
+- **admin**: Verify moderation receipts and synchronize guidance
+  ([`9798126`](https://github.com/isyuricunha/hermes-discord-server-admin/commit/9798126a22bf28e08f6d616fc0aca078ace2f04c))
+
+- **messages**: Report unconfirmed edits with recovery identifiers
+  ([`84678d6`](https://github.com/isyuricunha/hermes-discord-server-admin/commit/84678d62e4719c6d6ed0570d645a16b75f7d0f1a))
+
+- **reporting**: Distinguish inconsistent permission data and document coverage
+  ([`5124b5f`](https://github.com/isyuricunha/hermes-discord-server-admin/commit/5124b5fa6f5111fe578970ba15458f2d2f979865))
+
+- **structure**: Recheck targets and document reconciliation boundaries
+  ([`a85fa95`](https://github.com/isyuricunha/hermes-discord-server-admin/commit/a85fa95d1b84219d81b78b873bf04fc961b6f9f8))
+
+### Features
+
+- **automod**: Administer native Discord moderation rules
+  ([`51fc899`](https://github.com/isyuricunha/hermes-discord-server-admin/commit/51fc899a59df1070fc7c0cc63573c2c1e9610e85))
+
+- **events**: Manage scheduled Discord events
+  ([`b499ff2`](https://github.com/isyuricunha/hermes-discord-server-admin/commit/b499ff2aada10993cdea15dc935f528a24cf00fc))
+
+- **moderation**: Add ban management reactions and selective cleanup
+  ([`e038908`](https://github.com/isyuricunha/hermes-discord-server-admin/commit/e0389084df3af2a84eddc281f63c23f41adb8c7f))
+
+- **reporting**: Audit server security and aggregate activity
+  ([`1ef2bca`](https://github.com/isyuricunha/hermes-discord-server-admin/commit/1ef2bca78ef54be874aed262c5b0e608d4ad2d3e))
+
+- **structure**: Export plan and reconcile Discord server structure
+  ([`03c7ff0`](https://github.com/isyuricunha/hermes-discord-server-admin/commit/03c7ff085995a8a3add381d6447392be1f9d5860))
+
+### Testing
+
+- **integration**: Document live Discord validation and add readonly smoke test
+  ([`6b611f7`](https://github.com/isyuricunha/hermes-discord-server-admin/commit/6b611f72774ca7af8c7edfaa0717158858b9d849))
+
+
 ## v1.5.0 (2026-11-29)
 
 ### Features
