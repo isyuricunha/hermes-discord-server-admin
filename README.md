@@ -16,7 +16,7 @@ It adds two tools to Hermes through its public plugin API. Your existing Discord
 | --- | --- |
 | Channels and categories | List, create, rename, move, reorder, archive, and delete channels. |
 | Threads and forums | Create public threads and forum/media posts; manage thread state, membership, forum tags and post tags; configure forum layout, sorting and defaults. |
-| Messages | Read paginated history with author IDs, send, edit, delete, reply, attach a local file, and mention selected users or roles. Message creation supports nonce deduplication. |
+| Messages | Read paginated history with author IDs, send, edit, delete, reply, compose rich embeds, attach a local file, and mention selected users or roles. Message creation supports nonce deduplication. |
 | Roles and permissions | Create, edit, reorder, assign, and remove roles; manage channel permission overwrites, inspect permissions calculated by Discord, and diagnose role hierarchy. |
 | Members and moderation | Inspect members, set or clear nicknames and timeouts, kick, and ban. Role and member mutations support audit reasons. |
 | Invites, webhooks, and auditing | Create, list, and revoke invites; manage webhooks; inspect the server audit log. |
@@ -66,6 +66,12 @@ Every mutating action supports `dry_run: true`, which previews the planned reque
 > Inspect the community forum and its available tags, then preview a post titled Community guidelines with a short starter message. Do not publish until I confirm.
 
 The bot must read the parent channel first. Forum and media posts require starter content and may require tags; public threads in text or announcement channels have different creation rules. See the [thread creation guide](docs/reference.md#create-a-thread) for details and retry precautions.
+
+### Compose a rich announcement
+
+> Send a release announcement with a colored embed, a short description, fields for highlights and test results, and a link to the release notes.
+
+The same embed format works for messages, edits, and thread or forum starter messages. No extra configuration is required. See the [embed reference](docs/reference.md#compose-rich-embeds).
 
 ### Available tools
 

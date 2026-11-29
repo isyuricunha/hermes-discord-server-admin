@@ -60,6 +60,7 @@ from .hierarchy import Hierarchy, HierarchyError, HierarchyBlocked, PREFLIGHT_AC
 from .capabilities import discover, CapabilityError
 from .thread_management import ACTIONS as THREAD_ACTIONS, execute as manage_thread, ThreadError
 from .forums import ACTIONS as FORUM_ACTIONS, execute as manage_forum, ForumError, ForumWriteUnconfirmed
+from .embeds import validate_embeds, embed_schema, EmbedError
 
 logger = logging.getLogger(__name__)
 _rate_limits = RateLimits(clock=time.monotonic)
@@ -529,10 +530,11 @@ def _create_thread(args: dict[str, Any], token: str) -> str:
     content = args.get("content")
     if content is not None and (not isinstance(content, str) or not content.strip() or len(content) > 2000):
         return tool_error("create_thread content must be non-empty and at most 2000 characters.")
-    if forum_post and content is None:
-        return tool_error("Forum and media posts require first-message content.")
+    embeds = validate_embeds(args["embeds"]) if "embeds" in args else []
+    if forum_post and content is None and not embeds:
+        return tool_error("Forum and media posts require first-message content or embeds.")
     if args.get("file_path") is not None:
-        return tool_error("create_thread accepts text only. Use send_message to attach files to an existing thread.")
+        return tool_error("create_thread accepts text and embeds, not file uploads. Use send_message to attach files to an existing thread.")
     message_id = args.get("message_id")
     if message_id is not None and (forum_post or not _is_snowflake(message_id)):
         return tool_error("message_id must be a Discord snowflake string and is only for text or announcement channels.")
@@ -557,7 +559,13 @@ def _create_thread(args: dict[str, Any], token: str) -> str:
         body["rate_limit_per_user"] = args["slowmode_seconds"]
     if applied_tags:
         body["applied_tags"] = applied_tags
-    first_message = {"content": content, "allowed_mentions": {"parse": []}} if content is not None else None
+    first_message = None
+    if content is not None or embeds:
+        first_message = {"allowed_mentions": {"parse": []}}
+        if content is not None:
+            first_message["content"] = content
+        if embeds:
+            first_message["embeds"] = embeds
     if forum_post:
         body["message"] = first_message
     elif message_id is not None:
@@ -940,8 +948,9 @@ def _channels_impl(args: Dict[str, Any], **_kw: Any) -> str:
         if action == "send_message":
             content = args.get("content") or ""
             file_path = args.get("file_path")
-            if not content.strip() and not file_path:
-                return tool_error("send_message needs 'content' and/or 'file_path'.")
+            embeds = validate_embeds(args["embeds"]) if "embeds" in args else []
+            if not content.strip() and not file_path and not embeds:
+                return tool_error("send_message needs 'content', 'file_path' or 'embeds'.")
             if len(content) > 2000:
                 return tool_error(
                     f"content is {len(content)} chars, Discord's limit is 2000. "
@@ -962,6 +971,8 @@ def _channels_impl(args: Dict[str, Any], **_kw: Any) -> str:
             body: Dict[str, Any] = {"allowed_mentions": allowed_mentions}
             if content:
                 body["content"] = content
+            if embeds:
+                body["embeds"] = embeds
             nonce = args.get("nonce")
             if nonce is not None:
                 if not isinstance(nonce, str) or not nonce.strip() or len(nonce) > 25:
@@ -992,11 +1003,16 @@ def _channels_impl(args: Dict[str, Any], **_kw: Any) -> str:
 
         if action == "edit_message":
             content = args.get("content") or ""
-            if not content.strip():
-                return tool_error("edit_message needs non-empty 'content'.")
+            embeds = validate_embeds(args["embeds"]) if "embeds" in args else None
+            if embeds is None and not content.strip():
+                return tool_error("edit_message needs non-empty 'content' or explicit 'embeds'.")
             if len(content) > 2000:
                 return tool_error(f"content is {len(content)} chars, Discord's limit is 2000.")
-            body = {"content": content, "allowed_mentions": {"parse": []}}
+            body = {"allowed_mentions": {"parse": []}}
+            if "content" in args and args["content"] is not None:
+                body["content"] = content
+            if embeds is not None:
+                body["embeds"] = embeds
             path = f"/channels/{args['channel_id']}/messages/{args['message_id']}"
             if args.get("dry_run"):
                 return tool_result(dry_run=True, method="PATCH", path=path, body=body)
@@ -1031,6 +1047,8 @@ def _channels_impl(args: Dict[str, Any], **_kw: Any) -> str:
 
         return tool_error(f"Unknown discord_channels action: {action}")
 
+    except EmbedError as exc:
+        return tool_error(str(exc))
     except KeyError as exc:
         return tool_error(f"Missing required argument: {exc}")
     except DiscordAPIError as exc:
@@ -1386,18 +1404,18 @@ _CHANNELS_SCHEMA = {
         "update_thread(channel_id, name?, archived?, locked?, invitable?, auto_archive_duration?, slowmode_seconds?), "
         "list_thread_members(channel_id, after?, limit?), join_thread(channel_id), leave_thread(channel_id), "
         "add_thread_member(channel_id, user_id), remove_thread_member(channel_id, user_id), "
-        "create_thread(channel_id, name, type, content?, message_id?, applied_tags?, auto_archive_duration?, slowmode_seconds?) "
+        "create_thread(channel_id, name, type, content?, embeds?, message_id?, applied_tags?, auto_archive_duration?, slowmode_seconds?) "
         "[creates a public thread or a forum/media post; use get_channel to verify the parent type first. "
-        "Forum/media posts require text content and may require tags. Announcement threads require "
+        "Forum/media posts require content or embeds and may require tags. Announcement threads require "
         "an existing message_id. Starter text never pings. If the result includes retry_safe:false, "
         "verify the channel or returned thread before retrying], "
-        "send_message(channel_id, content?, file_path?, mention_user_ids?, mention_role_ids?, "
-        "reply_to_message_id?, nonce?) [posts as this bot; content and/or file_path (local path to an "
+        "send_message(channel_id, content?, embeds?, file_path?, mention_user_ids?, mention_role_ids?, "
+        "reply_to_message_id?, nonce?) [posts as this bot; content, embeds or file_path (local path to an "
         "image/file to attach, e.g. a chart you just generated) — at least one required; to tag "
         "someone, put <@user_id> or <@&role_id> in content AND list that id in "
         "mention_user_ids/mention_role_ids — nothing pings unless explicitly allow-listed here, "
         "so plain content can never trigger @everyone/@here], "
-        "edit_message(channel_id, message_id, content) [edits this bot's own prior message], "
+        "edit_message(channel_id, message_id, content?, embeds?) [edits this bot's own prior message; omit embeds to preserve, pass [] to remove], "
         "delete_message(channel_id, message_id), "
         "list_messages(channel_id, limit?, before?, after?, around?) [read channel history, including author IDs]. "
         "For member_info use the actual guild and user snowflake IDs; do not guess or retry Unknown Member unchanged. "
@@ -1467,6 +1485,7 @@ _CHANNELS_SCHEMA = {
             "raw_deny": {"type": "integer"},
             "webhook_id": {"type": "string"},
             "content": {"type": "string", "description": "Text for send_message, edit_message, or create_thread (max 2000 chars)"},
+            "embeds": embed_schema(),
             "file_path": {"type": "string", "description": "send_message: local filesystem path to a file/image to attach (max 8MB)"},
             "message_id": {"type": "string", "description": "For edit_message/delete_message or starting a thread from an existing message"},
             "applied_tags": {

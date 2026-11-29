@@ -8,6 +8,10 @@ Use `discord_channels` with `action: send_message`, the target `channel_id`, and
 
 Use `action: list_messages` with a bounded limit and at most one pagination cursor to verify an uncertain result. Avoid dumping unrelated history.
 
+## Compose a rich message
+
+Use the optional `embeds` array on send, edit or thread creation for structured announcements, status reports and other rich messages. Prefer one concise embed with a clear title, short description, meaningful fields and an RGB integer color. Avoid unnecessary repeated URLs and respect the 6000-character combined budget. Use public HTTP(S) image URLs only when appropriate; never include credentials or private links. For edits, omit embeds to preserve them or explicitly pass an empty array to remove them. Do not overwrite existing text when only changing embeds.
+
 ## Create a thread or forum post
 
 Read the parent with `action: get_channel` when its type or tags are not already known. Use `action: create_thread` with the actual parent ID, type and name. Forum and media posts need starter content and may require an existing tag. Announcement threads need a source message ID. For text threads, a starter message can be a separate write. When the creation succeeds but the starter message fails, use the returned thread ID and verify the message state before sending it again.

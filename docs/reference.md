@@ -24,9 +24,9 @@ Both tools accept an `action` and the arguments for that action. All Discord IDs
 | `list_channel_permissions(channel_id)` | Read a channel's overwrites |
 | `create_webhook(channel_id, name)` | Create a webhook, returns its URL |
 | `list_webhooks(channel_id)` / `delete_webhook(webhook_id)` | Read / remove webhooks |
-| `send_message(channel_id, content?, file_path?, mention_user_ids?, mention_role_ids?, reply_to_message_id?, nonce?)` | Post as this bot. `content` and/or a local `file_path` (image/file attachment, e.g. a chart, max 8 MiB); at least one required. To tag someone: put `<@user_id>`/`<@&role_id>` in `content` **and** list that id in `mention_user_ids`/`mention_role_ids`; nothing pings otherwise, see [Security](../README.md#security) |
-| `create_thread(channel_id, name, type, content?, message_id?, applied_tags?, auto_archive_duration?, slowmode_seconds?)` | Start a public thread or a forum/media post. See [Create a thread](#create-a-thread) for fields and permissions. |
-| `edit_message(channel_id, message_id, content)` | Edit this bot's own prior message; mentions are disabled |
+| `send_message(channel_id, content?, embeds?, file_path?, mention_user_ids?, mention_role_ids?, reply_to_message_id?, nonce?)` | Post as this bot. At least one of `content`, `embeds`, or a local `file_path` (max 8 MiB) is required. To tag someone: put `<@user_id>`/`<@&role_id>` in `content` **and** list that id in `mention_user_ids`/`mention_role_ids`; nothing pings otherwise, see [Security](../README.md#security) |
+| `create_thread(channel_id, name, type, content?, embeds?, message_id?, applied_tags?, auto_archive_duration?, slowmode_seconds?)` | Start a public thread or a forum/media post. See [Create a thread](#create-a-thread) for fields and permissions. |
+| `edit_message(channel_id, message_id, content?, embeds?)` | Edit this bot's own prior message; omit embeds to retain them or pass an empty list to remove them. Mentions are disabled |
 | `delete_message(channel_id, message_id)` | Delete a message |
 | `list_messages(channel_id, limit?, before?, after?, around?)` | Read channel history (1-100 messages, default 20). Includes author IDs and edit timestamps. Use at most one of before, after or around for pagination. |
 
@@ -76,6 +76,39 @@ For `archive_channel`, the dry run reports the prefix and destination without re
 
 Role creation, updates, deletion, reordering, assignment and removal, plus member updates, kicks and bans, accept an optional `reason` of up to 512 characters. It is URL-encoded in the `X-Audit-Log-Reason` header; a dry run displays the header without making a request.
 
+## Compose rich embeds
+
+Pass an optional `embeds` array to `send_message`, `edit_message`, or `create_thread`. For example:
+
+```json
+{
+  "action": "send_message",
+  "channel_id": "123456789012345678",
+  "embeds": [
+    {
+      "title": "Release report",
+      "description": "**Ready for review**",
+      "color": 5793266,
+      "url": "https://example.org/releases",
+      "fields": [
+        {"name": "Tests", "value": "All passed", "inline": true},
+        {"name": "Status", "value": "Ready", "inline": true}
+      ],
+      "footer": {"text": "Project updates"}
+    }
+  ],
+  "dry_run": true
+}
+```
+
+Supported fields include title, description, URL, RGB integer color, timezone-aware ISO 8601 timestamp, fields, author, footer, image and thumbnail. Discord allows up to 10 embeds per message, 25 fields per embed, and 6000 combined text characters across embeds. Individual text limits also apply: title and author name 256, description 4096, field name 256, field value 1024, footer text 2048.
+
+Only HTTP(S) URLs without embedded credentials are accepted. The plugin does not download these URLs. Attachment URLs inside embeds are not supported yet. Response-only fields such as proxy URLs and providers are rejected. Discord may deduplicate embeds that share the same URL.
+
+For edits, omitting embeds preserves the existing array; an explicit empty array removes embeds. An embed-only edit omits the content field, preserving message text. Discord may reject an edit that would leave the message empty. Forum and media starter embeds are submitted with the post creation; text/announcement starters are a separate message after the thread is created.
+
+Use the existing offline dry run to inspect payloads. Rendering and final permission checks remain Discord's responsibility. See the [official message resource](https://docs.discord.com/developers/resources/message#embed-object).
+
 ## Retrying messages
 
 Use an optional `nonce` (a unique string of up to 25 characters) when retrying an uncertain message creation. The plugin sends `enforce_nonce: true`, so Discord can return the existing message instead of creating a duplicate within its deduplication window. Reuse a nonce only for the same intended message. It is not a permanent idempotency guarantee. If message creation returns `retry_safe: false`, inspect the channel before retrying. An unconfirmed response must not be treated as a successful write.
@@ -90,7 +123,7 @@ to the parent channel, and the thread is visible to people who can view it.
   Starting one from an existing message is also supported.
 - `announcement`: Requires the `message_id` of an existing message in the
   parent channel. The plugin does not post a new announcement.
-- `forum` or `media`: Requires `content`. The thread and its first message
+- `forum` or `media`: Requires content or embeds. The thread and its first message
   are created together. If `requires_tag` is true, pass an `applied_tags`
   array with at least one ID from `available_tags` (up to five).
 
@@ -100,7 +133,7 @@ starter `content` message. For forum and media posts it needs `SEND_MESSAGES`
 in the parent channel. Discord enforces tag permissions separately.
 
 `name` must be between 1 and 100 characters, and `content` can be up to
-2,000 characters. The starter accepts text only and never pings mentions.
+2,000 characters. The starter accepts text and rich embeds, but not file uploads, and never pings mentions.
 Use `dry_run: true` to preview the write without contacting Discord. The
 preview cannot check live channel permissions or tags. In a text or
 announcement channel with starter content, `follow_up` shows the separate
