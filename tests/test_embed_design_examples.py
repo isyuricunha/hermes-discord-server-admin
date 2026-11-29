@@ -64,3 +64,13 @@ def test_design_advice_does_not_change_api_limits():
             "embeds":[{"description":"x"*4096}]
         }))
     assert result.get("dry_run") is True
+
+
+def test_routine_delivery_does_not_require_browser_inspection():
+    guide = GUIDE.read_text()
+    skill = (GUIDE.parent.parent / "SKILL.md").read_text()
+    assert "A confirmed API receipt is sufficient for routine delivery" in skill
+    assert "stop after a successful API receipt" in guide
+    assert "not appearance" in guide
+    assert "Do not launch browsers, enumerate tabs" in guide
+    assert "Never resend or edit a confirmed post" in guide

@@ -106,7 +106,13 @@ For events, prioritize local date/time/timezone, location and attendance link. F
 - Are redundant copy, filler fields, duplicate artwork and unnecessary decoration removed?
 - Is important information readable without color or images?
 - Are the writable schema, mention policy and actual API limits satisfied? Up to 10 embeds, 256 title characters, 4096 description characters, 25 fields per embed, 256 field-name characters, 1024 field-value characters, 2048 footer characters, 256 author-name characters, and 6000 combined text characters across embeds.
-- For edits, preserve unrelated text/attachments. Use dry_run if requested; it validates the payload, not client rendering. Check real client rendering when feasible and authorized. Never claim a visual inspection from an API receipt alone.
+- For edits, preserve unrelated text/attachments. Use dry_run if requested; it validates the payload, not client rendering.
+
+## Verify delivery without unnecessary work
+
+For ordinary posts, stop after a successful API receipt confirming the intended message and destination. A targeted read is useful for an uncertain write, an important state change or an explicit verification request; do not repeat confirmed reads just to prove success. A receipt confirms delivery, not appearance or every rendered field. Report visual verification only if actually performed.
+
+Visual inspection is optional: perform it only when explicitly requested or important to the task and a suitable authorized viewer or screenshot is already available. Do not launch browsers, enumerate tabs, investigate logged-in sessions, request credentials or attempt login solely to inspect an ordinary embed. If rendering cannot be inspected readily, report delivery and leave visual confirmation to the user. Never resend or edit a confirmed post merely because visual inspection is unavailable.
 
 Do not turn editorial targets into rigid runtime validation or automatic rewriting. A plain message is preferable when structure or visual emphasis adds nothing.
 

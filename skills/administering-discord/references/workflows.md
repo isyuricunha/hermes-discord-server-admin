@@ -10,7 +10,7 @@ Use `action: list_messages` with a bounded limit and at most one pagination curs
 
 ## Compose a rich message
 
-Use the optional `embeds` array on send, edit or thread creation. For new or redesigned rich messages, read [Embed design](embed-design.md) for composition, responsive fields, media, link handling and pre-send quality checks. Respect the combined 6000-character budget. For edits, omit embeds to preserve them or explicitly pass an empty array to remove them. Do not overwrite unrelated text or attachments when only changing embeds.
+Use the optional `embeds` array on send, edit or thread creation. For new or redesigned rich messages, read [Embed design](embed-design.md) for composition, responsive fields, media, link handling and pre-send quality checks. Respect the combined 6000-character budget. For edits, omit embeds to preserve them or explicitly pass an empty array to remove them. Do not overwrite unrelated text or attachments when only changing embeds. A successful receipt is enough for ordinary delivery; visual verification is optional and must not trigger browser discovery or login attempts.
 
 ## Create a thread or forum post
 
