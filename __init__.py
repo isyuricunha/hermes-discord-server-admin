@@ -13,12 +13,7 @@ Hermes core files are patched.
 
 This complements (does not replace) Hermes's built-in ``discord`` /
 ``discord_admin`` tools, which cover read/message/thread/basic-role
-operations already. This plugin fills the channel-CRUD and
-role-CRUD/permission-overwrite gap tracked upstream at
-https://github.com/NousResearch/hermes-agent/issues/22352 (still open
-as of writing, two competing PRs unmerged) — built as a standalone
-plugin rather than a core patch specifically so it survives
-``hermes update``.
+operations already. The plugin extends server administration through Hermes public APIs.
 
 Security model
 ---------------
@@ -1227,7 +1222,7 @@ def _roles_members_handler(args: Dict[str, Any], **_kw: Any) -> str:
 _CHANNELS_SCHEMA = {
     "name": "discord_channels",
     "description": (
-        "Manage Discord channels, categories, permission overwrites (RBAC), webhooks, and "
+        "Manage Discord channels, categories, threads, messages, permission overwrites (RBAC), webhooks, and "
         "channel ordering. Actions: list_channels(guild_id), list_categories(guild_id), "
         "get_channel(channel_id) [read type, guild ID, parent and available tags; use to verify threads], "
         "create_category(guild_id, name), create_channel(guild_id, name, type), "
@@ -1239,20 +1234,20 @@ _CHANNELS_SCHEMA = {
         "set_channel_permission(channel_id, target_id, target_type, allow, deny), "
         "remove_channel_permission(channel_id, target_id), list_channel_permissions(channel_id), "
         "create_webhook(channel_id, name), list_webhooks(channel_id), delete_webhook(webhook_id), "
-        "create_thread(channel_id, name, type, content?, message_id?, applied_tags?) "
+        "create_thread(channel_id, name, type, content?, message_id?, applied_tags?, auto_archive_duration?, slowmode_seconds?) "
         "[creates a public thread or a forum/media post; use get_channel to verify the parent type first. "
         "Forum/media posts require text content and may require tags. Announcement threads require "
         "an existing message_id. Starter text never pings. If the result includes retry_safe:false, "
         "verify the channel or returned thread before retrying], "
         "send_message(channel_id, content?, file_path?, mention_user_ids?, mention_role_ids?, "
-        "reply_to_message_id?) [posts as this bot; content and/or file_path (local path to an "
+        "reply_to_message_id?, nonce?) [posts as this bot; content and/or file_path (local path to an "
         "image/file to attach, e.g. a chart you just generated) — at least one required; to tag "
         "someone, put <@user_id> or <@&role_id> in content AND list that id in "
         "mention_user_ids/mention_role_ids — nothing pings unless explicitly allow-listed here, "
         "so plain content can never trigger @everyone/@here], "
         "edit_message(channel_id, message_id, content) [edits this bot's own prior message], "
         "delete_message(channel_id, message_id), "
-        "list_messages(channel_id, limit?) [read recent channel history for context, e.g. before replying]. "
+        "list_messages(channel_id, limit?, before?, after?, around?) [read channel history, including author IDs]. "
         "For member_info use the actual guild and user snowflake IDs; do not guess or retry Unknown Member unchanged. "
         "Every mutating action accepts dry_run:true to preview without executing."
     ),
@@ -1394,7 +1389,7 @@ def register(ctx: Any) -> None:
         handler=_channels_handler,
         requires_env=["DISCORD_BOT_TOKEN"],
         emoji="🗂️",
-        description="Discord channels, categories, and permission overwrites",
+        description="Discord channels, threads, messages, webhooks, and permission overwrites",
     )
     ctx.register_tool(
         name="discord_roles_members",

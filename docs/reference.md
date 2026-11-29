@@ -13,20 +13,20 @@ Both tools accept an `action` and the arguments for that action. All Discord IDs
 | `list_channels(guild_id)` | List all channels |
 | `list_categories(guild_id)` | List categories only |
 | `get_channel(channel_id)` | Read one guild channel or thread. Includes its type and parent, plus tag options and the tag requirement for forum and media channels. |
-| `create_category(guild_id, name)` | Create a category |
-| `create_channel(guild_id, name, type, category_id?, topic?, position?, nsfw?, slowmode_seconds?, bitrate?, user_limit?)` | Create a channel (`text`, `voice`, `category`, `announcement`, `forum`, `stage`, `media`) |
-| `update_channel(channel_id, name?, topic?, category_id?, position?, nsfw?, slowmode_seconds?, bitrate?, user_limit?)` | Rename, move, retopic, reposition, set voice/text-specific fields |
+| `create_category(guild_id, name, position?)` | Create a category |
+| `create_channel(guild_id, name, type, category_id?, topic?, position?, nsfw?, slowmode_seconds?, bitrate?, user_limit?, default_auto_archive_duration?)` | Create a channel (`text`, `voice`, `category`, `announcement`, `forum`, `stage`, `media`) |
+| `update_channel(channel_id, name?, topic?, category_id?, position?, nsfw?, slowmode_seconds?, bitrate?, user_limit?, default_auto_archive_duration?)` | Rename, move, retopic, reposition, set voice/text-specific fields |
 | `archive_channel(channel_id, archive_category_id?, prefix?)` | **Non-destructive**: renames (default prefix `archive-`) and optionally moves to an archive category; never deletes |
 | `delete_channel(channel_id)` | Permanently deletes the channel; **requires config opt-in**, see [Configuration](../README.md#configuration) |
 | `reorder_channels(guild_id, positions)` | Bulk reposition; `positions: [{id, position}, ...]` |
-| `set_channel_permission(channel_id, target_id, target_type, allow?, deny?)` | Create/update a permission overwrite for a role or member |
+| `set_channel_permission(channel_id, target_id, target_type, allow?, deny?)` | Create/update a permission overwrite for a role or member; allow and deny must not overlap |
 | `remove_channel_permission(channel_id, target_id)` | Remove a permission overwrite |
 | `list_channel_permissions(channel_id)` | Read a channel's overwrites |
 | `create_webhook(channel_id, name)` | Create a webhook, returns its URL |
 | `list_webhooks(channel_id)` / `delete_webhook(webhook_id)` | Read / remove webhooks |
 | `send_message(channel_id, content?, file_path?, mention_user_ids?, mention_role_ids?, reply_to_message_id?, nonce?)` | Post as this bot. `content` and/or a local `file_path` (image/file attachment, e.g. a chart, max 8 MiB); at least one required. To tag someone: put `<@user_id>`/`<@&role_id>` in `content` **and** list that id in `mention_user_ids`/`mention_role_ids`; nothing pings otherwise, see [Security](../README.md#security) |
 | `create_thread(channel_id, name, type, content?, message_id?, applied_tags?, auto_archive_duration?, slowmode_seconds?)` | Start a public thread or a forum/media post. See [Create a thread](#create-a-thread) for fields and permissions. |
-| `edit_message(channel_id, message_id, content)` | Edit this bot's own prior message |
+| `edit_message(channel_id, message_id, content)` | Edit this bot's own prior message; mentions are disabled |
 | `delete_message(channel_id, message_id)` | Delete a message |
 | `list_messages(channel_id, limit?, before?, after?, around?)` | Read channel history (1-100 messages, default 20). Includes author IDs and edit timestamps. Use at most one of before, after or around for pagination. |
 
@@ -109,8 +109,7 @@ bitfields: `create_instant_invite`, `kick_members`, `ban_members`,
 `mute_members`, `deafen_members`, `move_members`, `manage_roles`,
 `manage_webhooks`, `change_nickname`, `manage_nicknames`, `manage_guild_expressions`, `use_application_commands`, `request_to_speak`, `manage_events`, `manage_threads`, `create_public_threads`, `create_private_threads`, `use_external_stickers`, `send_messages_in_threads`, `moderate_members`, `create_guild_expressions`, `create_events`, `send_voice_messages`, `send_polls`, `pin_messages`, `bypass_slowmode`. A raw integer bitfield
 is also accepted (`raw_permissions`, `raw_allow`, `raw_deny`) for
-anything not in that list; logged distinctly so it's easy to spot in
-a review.
+anything not in that list. Unknown names and negative or non-integer raw bitfields are rejected. An explicit empty permission list clears the corresponding role permissions. Raw bitfields are logged distinctly.
 
 ## Security model
 
@@ -122,7 +121,8 @@ a review.
 | Permission grants | Validated against a fixed name→bit map by default; a raw bitfield override is accepted but logged distinctly (`raw_permissions`/`raw_allow`/`raw_deny`), so a reviewer scanning logs can spot when one was used. |
 | Rate limiting | A 429 is retried once only when Discord supplies a valid delay of at most 10 seconds. Longer delays are returned without an early retry. Applies to JSON and uploads. |
 | Mentions | `send_message` is deny-by-default on pings (`allowed_mentions.parse: []`); a target only gets pinged if its id is explicitly passed in `mention_user_ids`/`mention_role_ids`, so message text alone can never trigger `@everyone`/`@here` or an accidental ping. |
-| File uploads | `multipart/form-data`, capped at 8 MiB, no third-party dependency. Path must be a real local file; remote URLs aren't fetched. |
+| File uploads | Regular local files only, capped at 8 MiB. Optional `upload_roots` restricts attachments. Remote URLs are not fetched. |
+| Transport | Authenticated redirects are refused. API error results expose status and available Discord error code, not raw response bodies. |
 | Role hierarchy | Discord enforces this independently; the bot's own role must sit above any role it edits/assigns/deletes, or the API returns 403 regardless of this plugin's config. 403s are enriched with a hint pointing at the likely missing permission or hierarchy issue. |
 
 See the [security policy](../SECURITY.md) for the threat model and reporting instructions.

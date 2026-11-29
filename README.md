@@ -15,10 +15,10 @@ It adds two tools to Hermes through its public plugin API. Your existing Discord
 | Area | What you can do |
 | --- | --- |
 | Channels and categories | List, create, rename, move, reorder, archive, and delete channels. |
-| Threads and forums | Create public threads and forum or media posts, including required tags and starter messages. |
-| Messages | Read, send, edit, delete, reply, attach a local file, and mention selected users or roles. |
+| Threads and forums | Create public threads and forum or media posts, including required tags, starter messages, slowmode, and automatic archive duration. |
+| Messages | Read paginated history with author IDs, send, edit, delete, reply, attach a local file, and mention selected users or roles. Message creation supports nonce deduplication. |
 | Roles and permissions | Create, edit, reorder, assign, and remove roles; manage channel permission overwrites. |
-| Members and moderation | Inspect members, edit nicknames, set or clear timeouts, kick, and ban. |
+| Members and moderation | Inspect members, set or clear nicknames and timeouts, kick, and ban. Role and member mutations support audit reasons. |
 | Invites, webhooks, and auditing | Create, list, and revoke invites; manage webhooks; inspect the server audit log. |
 
 ## Install
@@ -105,7 +105,7 @@ Create the directory before uploading. When the key is absent, existing attachme
 - Grant the bot only the Discord permissions it needs. Its actual permissions and role hierarchy still determine which operations Discord accepts.
 - Use dry runs before bulk changes and permission grants.
 - Prefer channel archiving when deletion is unnecessary. Archiving renames the channel and can move it into an archive category; it does not delete messages.
-- Message pings are disabled unless user or role IDs are explicitly allowed. Message text alone cannot trigger an everyone or here ping.
+- Message edits and thread starter text suppress mentions. Sending messages allows only explicitly listed user or role IDs, and replies do not ping their author by default.
 - Treat webhook URLs returned by the tools as credentials.
 
 See [SECURITY.md](SECURITY.md) for the threat model and vulnerability reporting, and the [tool reference](docs/reference.md#security-model) for operation-specific safeguards.
@@ -116,7 +116,7 @@ See [SECURITY.md](SECURITY.md) for the threat model and vulnerability reporting,
 | --- | --- |
 | Tools are missing | Confirm plugin and toolset selection, then start a new session. |
 | Discord returns 403 | Check channel permissions and the bot's role hierarchy. |
-| Discord returns 429 | The client retries once only for a valid delay of at most 10 seconds; longer waits are returned to the caller. |
+| Discord returns 429 | The client retries once only for a valid delay of at most 10 seconds; longer waits are returned to the caller. This is not a shared rate-limit scheduler. |
 | Upload rejected | Attach a local file no larger than 8 MiB. Remote URLs are not fetched. |
 | Thread creation fails | Check the parent type, required tags, and the returned `retry_safe` flag before retrying. |
 

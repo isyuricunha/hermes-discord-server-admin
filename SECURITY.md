@@ -8,7 +8,7 @@ not patch, monkeypatch, or otherwise modify any Hermes core file.
 ## Threat model
 
 The primary risk surface is a `discord_channels`/`discord_roles_members`
-tool call whose arguments are influenced by agent/LLM output — which
+tool call whose arguments are influenced by agent/LLM output. which
 may itself be influenced by untrusted content the agent read (classic
 prompt-injection surface). This plugin defends against:
 
@@ -18,7 +18,7 @@ prompt-injection surface). This plugin defends against:
 - **Irreversible actions triggered by a manipulated agent.**
   `delete_channel`, `delete_role`, `kick_member`, and `ban_member` are
   deny-by-default. They only execute when explicitly named in
-  `discord_server_admin.destructive_actions` in `config.yaml` — an
+  `discord_server_admin.destructive_actions` in `config.yaml`. an
   operator-controlled file, not something a tool call can edit. Until
   that opt-in is set, these four actions only ever return an error (or
   a `dry_run` preview), regardless of what the calling agent requests.
@@ -29,15 +29,18 @@ prompt-injection surface). This plugin defends against:
   logged at INFO level distinctly from named grants, so a reviewer
   scanning logs can spot when one was used.
 - **Blind execution of a destructive or bulk change.** Every mutating
-  action accepts `dry_run: true`, returning the exact method/path/body
-  that would be sent without making the call — lets an agent (or the
-  operator watching the transcript) preview before committing.
+  action accepts `dry_run: true` to preview the planned method, path and body without an HTTP request. Archive previews report the prefix and destination because the existing channel name must be read during execution.
+
+## Additional safeguards
+
+The HTTP client refuses authenticated redirects and avoids exposing raw API error bodies. Discord IDs and operation inputs are checked before HTTP requests. Attachment reads are bounded, and operators can restrict attachments with `discord_server_admin.upload_roots`. The default attachment behavior remains unrestricted for compatibility.
 
 ## What this plugin does NOT protect against
 
 - A malicious/compromised Hermes core or a malicious co-installed
   plugin with equal or greater privilege.
-- The bot's own Discord role hierarchy and permissions — Discord
+- A local process able to change allowed directories concurrently. The optional attachment restriction is not a filesystem sandbox. Keep credentials outside allowed directories.
+- The bot's own Discord role hierarchy and permissions. Discord
   itself enforces that the bot's role must sit above any role it
   manages, and that the bot actually holds the permission it's trying
   to exercise. This plugin does not pre-check that; a 403 comes back
