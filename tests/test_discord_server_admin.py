@@ -368,7 +368,7 @@ class TestChannels:
             result = dsa._channels_handler({"action": "edit_message", "channel_id": "900", "message_id": "1", "content": "updated"})
         import json
         assert json.loads(result)["success"] is True
-        mock_req.assert_called_once_with("PATCH", "/channels/900/messages/1", "test-bot-token", {"content": "updated"})
+        mock_req.assert_called_once_with("PATCH", "/channels/900/messages/1", "test-bot-token", {"content": "updated", "allowed_mentions": {"parse": []}})
 
     def test_edit_message_dry_run(self):
         with patch.object(dsa, "_discord_request") as mock_req:

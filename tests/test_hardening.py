@@ -83,3 +83,14 @@ def test_round_04_overwrite_validation(plugin, options):
         assert "error" in call(plugin,"set_channel_permission",channel_id="1",target_id="2",**options)
         request.assert_not_called()
 
+
+
+
+def test_round_05_edit_disables_mentions(plugin):
+    result=call(plugin,"edit_message",channel_id="1",message_id="2",content="@everyone",dry_run=True)
+    assert result["body"]["allowed_mentions"] == {"parse":[]}
+
+def test_round_05_reply_does_not_ping_author(plugin):
+    result=call(plugin,"send_message",channel_id="1",content="hello",reply_to_message_id="2",dry_run=True)
+    assert result["body"]["allowed_mentions"]["replied_user"] is False
+

@@ -733,6 +733,7 @@ def _channels_handler(args: Dict[str, Any], **_kw: Any) -> str:
                 body["content"] = content
             if args.get("reply_to_message_id"):
                 body["message_reference"] = {"message_id": args["reply_to_message_id"]}
+                allowed_mentions["replied_user"] = False
             if args.get("dry_run"):
                 return tool_result(dry_run=True, method="POST", path=f"/channels/{args['channel_id']}/messages", body=body, file_path=file_path)
             if file_path:
@@ -747,7 +748,7 @@ def _channels_handler(args: Dict[str, Any], **_kw: Any) -> str:
                 return tool_error("edit_message needs non-empty 'content'.")
             if len(content) > 2000:
                 return tool_error(f"content is {len(content)} chars, Discord's limit is 2000.")
-            body = {"content": content}
+            body = {"content": content, "allowed_mentions": {"parse": []}}
             path = f"/channels/{args['channel_id']}/messages/{args['message_id']}"
             if args.get("dry_run"):
                 return tool_result(dry_run=True, method="PATCH", path=path, body=body)
