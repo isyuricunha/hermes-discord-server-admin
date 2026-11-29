@@ -55,6 +55,10 @@ Security).
 
 For `archive_channel`, the dry run reports the prefix and destination without reading the current channel name. The final name is resolved only during execution.
 
+## Audit log reasons
+
+Role creation, updates, deletion, reordering, assignment and removal, plus member updates, kicks and bans, accept an optional `reason` of up to 512 characters. It is URL-encoded in the `X-Audit-Log-Reason` header; a dry run displays the header without making a request.
+
 ## Create a thread
 
 Call `get_channel` with the parent channel ID. Pass the reported parent

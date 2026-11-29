@@ -342,3 +342,22 @@ def test_round_19_malformed_argument_object(plugin,bad):
     for handler in (plugin._channels_handler,plugin._roles_members_handler):
         assert "error" in json.loads(handler(bad))
 
+
+
+
+def test_round_20_reason_preview(plugin):
+    result=call(plugin,"assign_role",roles=True,guild_id="1",role_id="2",user_id="3",reason="Revisão / ação",dry_run=True)
+    assert result["headers"]["X-Audit-Log-Reason"]=="Revis%C3%A3o%20%2F%20a%C3%A7%C3%A3o"
+
+def test_round_20_reason_on_wire(plugin):
+    with patch.object(plugin,"_urlopen",return_value=Response(b'{}')) as net:
+        result=call(plugin,"assign_role",roles=True,guild_id="1",role_id="2",user_id="3",reason="Approved action")
+        assert result["success"]
+        assert net.call_args.args[0].get_header("X-audit-log-reason")=="Approved%20action"
+
+@pytest.mark.parametrize("reason",["",42,"x"*513])
+def test_round_20_bad_reason(plugin,reason):
+    with patch.object(plugin,"_discord_request") as req:
+        assert "reason" in call(plugin,"assign_role",roles=True,guild_id="1",role_id="2",user_id="3",reason=reason)["error"]
+        req.assert_not_called()
+

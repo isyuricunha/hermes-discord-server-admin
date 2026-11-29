@@ -223,6 +223,7 @@ def _discord_request(
     token: str,
     body: Optional[Dict[str, Any]] = None,
     _retried: bool = False,
+    *, reason: str | None = None,
 ) -> Any:
     url = f"{DISCORD_API_BASE}{path}"
     data = json.dumps(body).encode("utf-8") if body is not None else None
@@ -236,6 +237,8 @@ def _discord_request(
             "User-Agent": "hermes-discord-server-admin-plugin (https://github.com/Ryvexam/hermes-discord-server-admin-plugin)",
         },
     )
+    if reason is not None:
+        req.add_header("X-Audit-Log-Reason", urllib.parse.quote(reason, safe=""))
     return _execute_request(req, retried=_retried)
 
 
@@ -906,6 +909,12 @@ def _channels_handler(args: Dict[str, Any], **_kw: Any) -> str:
 # ---------------------------------------------------------------------------
 
 
+_AUDITED_ROLE_ACTIONS = frozenset({
+    "create_role", "update_role", "delete_role", "reorder_roles",
+    "assign_role", "remove_role", "update_member", "kick_member", "ban_member",
+})
+
+
 def _roles_members_handler(args: Dict[str, Any], **_kw: Any) -> str:
     if not isinstance(args, dict):
         return tool_error("Arguments must be an object.")
@@ -922,10 +931,27 @@ def _roles_members_handler(args: Dict[str, Any], **_kw: Any) -> str:
     except ValueError as exc:
         return tool_error(str(exc))
 
+    reason = args.get("reason")
+    if reason is not None:
+        if action not in _AUDITED_ROLE_ACTIONS:
+            return tool_error("reason is not supported for this action.")
+        if not isinstance(reason, str) or not reason.strip() or len(reason) > 512:
+            return tool_error("reason must be a non-empty string of up to 512 characters.")
+
+    def request(method: str, path: str, token: str, *body: Any) -> Any:
+        if reason is None:
+            return _discord_request(method, path, token, *body)
+        return _discord_request(method, path, token, *body, reason=reason)
+
+    def result(**kwargs: Any) -> str:
+        if kwargs.get("dry_run") and reason is not None:
+            kwargs["headers"] = {"X-Audit-Log-Reason": urllib.parse.quote(reason, safe="")}
+        return tool_result(**kwargs)
+
     try:
         if action == "list_roles":
-            roles = _discord_request("GET", f"/guilds/{args['guild_id']}/roles", token)
-            return tool_result(success=True, roles=[_role_summary(r) for r in roles])
+            roles = request("GET", f"/guilds/{args['guild_id']}/roles", token)
+            return result(success=True, roles=[_role_summary(r) for r in roles])
 
         if action == "reorder_roles":
             positions = args.get("positions")
@@ -933,9 +959,9 @@ def _roles_members_handler(args: Dict[str, Any], **_kw: Any) -> str:
                 return tool_error("reorder_roles needs 'positions': [{id, position}, ...]")
             _validate_positions(positions)
             if args.get("dry_run"):
-                return tool_result(dry_run=True, method="PATCH", path=f"/guilds/{args['guild_id']}/roles", body=positions)
-            _discord_request("PATCH", f"/guilds/{args['guild_id']}/roles", token, positions)
-            return tool_result(success=True, message=f"Reordered {len(positions)} role(s).")
+                return result(dry_run=True, method="PATCH", path=f"/guilds/{args['guild_id']}/roles", body=positions)
+            request("PATCH", f"/guilds/{args['guild_id']}/roles", token, positions)
+            return result(success=True, message=f"Reordered {len(positions)} role(s).")
 
         if action == "create_invite":
             body = {}
@@ -945,34 +971,34 @@ def _roles_members_handler(args: Dict[str, Any], **_kw: Any) -> str:
             if args.get("temporary") is not None:
                 body["temporary"] = bool(args["temporary"])
             if args.get("dry_run"):
-                return tool_result(dry_run=True, method="POST", path=f"/channels/{args['channel_id']}/invites", body=body)
-            inv = _discord_request("POST", f"/channels/{args['channel_id']}/invites", token, body)
-            return tool_result(success=True, invite={"code": inv.get("code"), "url": f"https://discord.gg/{inv.get('code')}"})
+                return result(dry_run=True, method="POST", path=f"/channels/{args['channel_id']}/invites", body=body)
+            inv = request("POST", f"/channels/{args['channel_id']}/invites", token, body)
+            return result(success=True, invite={"code": inv.get("code"), "url": f"https://discord.gg/{inv.get('code')}"})
 
         if action == "list_invites":
-            invites = _discord_request("GET", f"/guilds/{args['guild_id']}/invites", token)
-            return tool_result(success=True, invites=[
+            invites = request("GET", f"/guilds/{args['guild_id']}/invites", token)
+            return result(success=True, invites=[
                 {"code": i.get("code"), "channel_id": (i.get("channel") or {}).get("id"), "uses": i.get("uses"), "max_uses": i.get("max_uses")}
                 for i in invites
             ])
 
         if action == "revoke_invite":
             if args.get("dry_run"):
-                return tool_result(dry_run=True, method="DELETE", path=f"/invites/{args['invite_code']}")
-            _discord_request("DELETE", f"/invites/{args['invite_code']}", token)
-            return tool_result(success=True, message=f"Invite {args['invite_code']} revoked.")
+                return result(dry_run=True, method="DELETE", path=f"/invites/{args['invite_code']}")
+            request("DELETE", f"/invites/{args['invite_code']}", token)
+            return result(success=True, message=f"Invite {args['invite_code']} revoked.")
 
         if action == "list_audit_log":
             params = ""
             limit = args.get("limit")
             if limit:
                 params = f"?limit={min(int(limit), 100)}"
-            entries = _discord_request("GET", f"/guilds/{args['guild_id']}/audit-logs{params}", token)
-            return tool_result(success=True, audit_log=entries.get("audit_log_entries", []) if isinstance(entries, dict) else entries)
+            entries = request("GET", f"/guilds/{args['guild_id']}/audit-logs{params}", token)
+            return result(success=True, audit_log=entries.get("audit_log_entries", []) if isinstance(entries, dict) else entries)
 
         if action == "member_info":
-            member = _discord_request("GET", f"/guilds/{args['guild_id']}/members/{args['user_id']}", token)
-            return tool_result(success=True, member={
+            member = request("GET", f"/guilds/{args['guild_id']}/members/{args['user_id']}", token)
+            return result(success=True, member={
                 "user_id": member.get("user", {}).get("id"),
                 "username": member.get("user", {}).get("username"),
                 "nick": member.get("nick"),
@@ -994,9 +1020,9 @@ def _roles_members_handler(args: Dict[str, Any], **_kw: Any) -> str:
             if "mentionable" in args:
                 body["mentionable"] = bool(args["mentionable"])
             if args.get("dry_run"):
-                return tool_result(dry_run=True, method="POST", path=f"/guilds/{args['guild_id']}/roles", body=body)
-            role = _discord_request("POST", f"/guilds/{args['guild_id']}/roles", token, body)
-            return tool_result(success=True, role=_role_summary(role))
+                return result(dry_run=True, method="POST", path=f"/guilds/{args['guild_id']}/roles", body=body)
+            role = request("POST", f"/guilds/{args['guild_id']}/roles", token, body)
+            return result(success=True, role=_role_summary(role))
 
         if action == "update_role":
             body = {}
@@ -1015,32 +1041,32 @@ def _roles_members_handler(args: Dict[str, Any], **_kw: Any) -> str:
             if not body:
                 return tool_error("update_role needs at least one of: name, color, permissions, hoist, mentionable")
             if args.get("dry_run"):
-                return tool_result(dry_run=True, method="PATCH", path=f"/guilds/{args['guild_id']}/roles/{args['role_id']}", body=body)
-            role = _discord_request("PATCH", f"/guilds/{args['guild_id']}/roles/{args['role_id']}", token, body)
-            return tool_result(success=True, role=_role_summary(role))
+                return result(dry_run=True, method="PATCH", path=f"/guilds/{args['guild_id']}/roles/{args['role_id']}", body=body)
+            role = request("PATCH", f"/guilds/{args['guild_id']}/roles/{args['role_id']}", token, body)
+            return result(success=True, role=_role_summary(role))
 
         if action == "delete_role":
             if args.get("dry_run"):
-                return tool_result(dry_run=True, method="DELETE", path=f"/guilds/{args['guild_id']}/roles/{args['role_id']}")
+                return result(dry_run=True, method="DELETE", path=f"/guilds/{args['guild_id']}/roles/{args['role_id']}")
             if not _destructive_allowed("delete_role"):
                 return tool_error(
                     "delete_role requires explicit opt-in: add 'delete_role' to "
                     "discord_server_admin.destructive_actions in config.yaml."
                 )
-            _discord_request("DELETE", f"/guilds/{args['guild_id']}/roles/{args['role_id']}", token)
-            return tool_result(success=True, message=f"Role {args['role_id']} deleted.")
+            request("DELETE", f"/guilds/{args['guild_id']}/roles/{args['role_id']}", token)
+            return result(success=True, message=f"Role {args['role_id']} deleted.")
 
         if action == "assign_role":
             if args.get("dry_run"):
-                return tool_result(dry_run=True, method="PUT", path=f"/guilds/{args['guild_id']}/members/{args['user_id']}/roles/{args['role_id']}")
-            _discord_request("PUT", f"/guilds/{args['guild_id']}/members/{args['user_id']}/roles/{args['role_id']}", token)
-            return tool_result(success=True, message=f"Role {args['role_id']} assigned to {args['user_id']}.")
+                return result(dry_run=True, method="PUT", path=f"/guilds/{args['guild_id']}/members/{args['user_id']}/roles/{args['role_id']}")
+            request("PUT", f"/guilds/{args['guild_id']}/members/{args['user_id']}/roles/{args['role_id']}", token)
+            return result(success=True, message=f"Role {args['role_id']} assigned to {args['user_id']}.")
 
         if action == "remove_role":
             if args.get("dry_run"):
-                return tool_result(dry_run=True, method="DELETE", path=f"/guilds/{args['guild_id']}/members/{args['user_id']}/roles/{args['role_id']}")
-            _discord_request("DELETE", f"/guilds/{args['guild_id']}/members/{args['user_id']}/roles/{args['role_id']}", token)
-            return tool_result(success=True, message=f"Role {args['role_id']} removed from {args['user_id']}.")
+                return result(dry_run=True, method="DELETE", path=f"/guilds/{args['guild_id']}/members/{args['user_id']}/roles/{args['role_id']}")
+            request("DELETE", f"/guilds/{args['guild_id']}/members/{args['user_id']}/roles/{args['role_id']}", token)
+            return result(success=True, message=f"Role {args['role_id']} removed from {args['user_id']}.")
 
         if action == "update_member":
             body = {}
@@ -1056,34 +1082,34 @@ def _roles_members_handler(args: Dict[str, Any], **_kw: Any) -> str:
             if not body:
                 return tool_error("update_member needs at least one of: nickname, timeout_minutes")
             if args.get("dry_run"):
-                return tool_result(dry_run=True, method="PATCH", path=f"/guilds/{args['guild_id']}/members/{args['user_id']}", body=body)
-            _discord_request("PATCH", f"/guilds/{args['guild_id']}/members/{args['user_id']}", token, body)
-            return tool_result(success=True, message=f"Member {args['user_id']} updated.")
+                return result(dry_run=True, method="PATCH", path=f"/guilds/{args['guild_id']}/members/{args['user_id']}", body=body)
+            request("PATCH", f"/guilds/{args['guild_id']}/members/{args['user_id']}", token, body)
+            return result(success=True, message=f"Member {args['user_id']} updated.")
 
         if action == "kick_member":
             if args.get("dry_run"):
-                return tool_result(dry_run=True, method="DELETE", path=f"/guilds/{args['guild_id']}/members/{args['user_id']}")
+                return result(dry_run=True, method="DELETE", path=f"/guilds/{args['guild_id']}/members/{args['user_id']}")
             if not _destructive_allowed("kick_member"):
                 return tool_error(
                     "kick_member requires explicit opt-in: add 'kick_member' to "
                     "discord_server_admin.destructive_actions in config.yaml."
                 )
-            _discord_request("DELETE", f"/guilds/{args['guild_id']}/members/{args['user_id']}", token)
-            return tool_result(success=True, message=f"Member {args['user_id']} kicked.")
+            request("DELETE", f"/guilds/{args['guild_id']}/members/{args['user_id']}", token)
+            return result(success=True, message=f"Member {args['user_id']} kicked.")
 
         if action == "ban_member":
             body = {}
             if args.get("delete_message_seconds") is not None:
                 body["delete_message_seconds"] = min(int(args["delete_message_seconds"]), 604800)
             if args.get("dry_run"):
-                return tool_result(dry_run=True, method="PUT", path=f"/guilds/{args['guild_id']}/bans/{args['user_id']}", body=body)
+                return result(dry_run=True, method="PUT", path=f"/guilds/{args['guild_id']}/bans/{args['user_id']}", body=body)
             if not _destructive_allowed("ban_member"):
                 return tool_error(
                     "ban_member requires explicit opt-in: add 'ban_member' to "
                     "discord_server_admin.destructive_actions in config.yaml."
                 )
-            _discord_request("PUT", f"/guilds/{args['guild_id']}/bans/{args['user_id']}", token, body or None)
-            return tool_result(success=True, message=f"Member {args['user_id']} banned.")
+            request("PUT", f"/guilds/{args['guild_id']}/bans/{args['user_id']}", token, body or None)
+            return result(success=True, message=f"Member {args['user_id']} banned.")
 
         return tool_error(f"Unknown discord_roles_members action: {action}")
 
@@ -1261,7 +1287,7 @@ _ROLES_MEMBERS_SCHEMA = {
             "limit": {"type": "integer", "description": "Audit log entries to return, max 100"},
             "nickname": {"type": ["string", "null"], "description": "Set a nickname; null clears it"},
             "timeout_minutes": {"type": "number", "description": "0 clears an existing timeout"},
-            "reason": {"type": "string"},
+            "reason": {"type": "string", "maxLength": 512, "description": "Audit log reason for role and member mutations"},
             "delete_message_seconds": {"type": "integer"},
             "dry_run": {"type": "boolean"},
         },
