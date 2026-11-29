@@ -45,7 +45,7 @@ Capability reports expose selected permission and application intent metadata, n
 
 ## Additional safeguards
 
-The HTTP client refuses authenticated redirects and avoids exposing raw API error bodies. Discord IDs and operation inputs are checked before HTTP requests. Attachment reads are bounded, and operators can restrict attachments with `discord_server_admin.upload_roots`. The default attachment behavior remains unrestricted for compatibility.
+The HTTP client refuses authenticated redirects and avoids exposing raw API error bodies. Discord IDs and operation inputs are checked before HTTP requests. Attachment reads are bounded per file and per request, and operators can restrict attachments with `discord_server_admin.upload_roots`. The default attachment behavior remains unrestricted for compatibility.
 
 ## What this plugin does NOT protect against
 

@@ -61,6 +61,7 @@ from .capabilities import discover, CapabilityError
 from .thread_management import ACTIONS as THREAD_ACTIONS, execute as manage_thread, ThreadError
 from .forums import ACTIONS as FORUM_ACTIONS, execute as manage_forum, ForumError, ForumWriteUnconfirmed
 from .embeds import validate_embeds, embed_schema, EmbedError
+from .attachments import upload_paths, metadata as attachment_metadata, AttachmentError
 
 logger = logging.getLogger(__name__)
 _rate_limits = RateLimits(clock=time.monotonic)
@@ -80,6 +81,7 @@ def _plugin_version() -> str:
 _USER_AGENT = f"DiscordBot (https://github.com/isyuricunha/hermes-discord-server-admin, {_plugin_version()})"
 _TIMEOUT = 15
 _RESPONSE_BODY_MAX_BYTES = 1_000_000
+_MAX_TOTAL_UPLOAD_BYTES = 20 * 1024 * 1024
 _MAX_UPLOAD_BYTES = 8 * 1024 * 1024  # conservative; default bot upload cap is higher but varies by server boost tier
 
 _DESTRUCTIVE_ACTIONS = frozenset({"delete_channel", "delete_role", "kick_member", "ban_member"})
@@ -279,15 +281,7 @@ def _resolve_upload_path(file_path: str) -> str:
     return str(target)
 
 
-def _discord_upload_file(
-    method: str,
-    path: str,
-    token: str,
-    payload: Dict[str, Any],
-    file_path: str,
-) -> Any:
-    """multipart/form-data upload — Discord requires this specific shape for attachments,
-    a plain JSON body (as used everywhere else in this plugin) cannot carry file bytes."""
+def _read_attachment(file_path: str, remaining: int) -> bytes:
     filename = os.path.basename(file_path)
     if not filename or any(ord(char) < 32 or ord(char) == 127 for char in filename):
         raise InputValidationError("Attachment filename contains invalid control characters.")
@@ -300,43 +294,67 @@ def _discord_upload_file(
             raise InputValidationError("Attachment must be a regular file.")
         if metadata.st_size > _MAX_UPLOAD_BYTES:
             raise InputValidationError(f"File is {metadata.st_size} bytes, exceeds the {_MAX_UPLOAD_BYTES}-byte upload cap.")
-        file_bytes = fh.read(_MAX_UPLOAD_BYTES + 1)
+        if metadata.st_size > remaining:
+            raise InputValidationError("Combined attachments exceed the total upload cap.")
+        file_bytes = fh.read(min(_MAX_UPLOAD_BYTES, remaining) + 1)
         if len(file_bytes) > _MAX_UPLOAD_BYTES:
             raise InputValidationError(f"File exceeds the {_MAX_UPLOAD_BYTES}-byte upload cap.")
-    header_filename = filename.replace(chr(92), chr(92) * 2).replace('"', chr(92) + '"')
+    if len(file_bytes) > remaining:
+        raise InputValidationError("Combined attachments exceed the total upload cap.")
+    return file_bytes
+
+
+def _discord_upload_file(method: str, path: str, token: str, payload: Dict[str, Any], file_path: str) -> Any:
+    return _discord_upload_files(method, path, token, payload, [file_path])
+
+
+def _discord_upload_files(method: str, path: str, token: str, payload: Dict[str, Any], file_paths: list[str]) -> Any:
+    with _rate_limits.lock:
+        return _upload_files_locked(method, path, token, payload, file_paths)
+
+
+def _upload_files_locked(method: str, path: str, token: str, payload: Dict[str, Any], file_paths: list[str]) -> Any:
     import mimetypes
     import uuid
-    content_type = mimetypes.guess_type(filename)[0] or "application/octet-stream"
+
+    paths = upload_paths({"file_paths": file_paths})
+    attachments = attachment_metadata(paths)
+    payload = {**payload, "attachments": attachments}
     boundary = uuid.uuid4().hex
-
-    parts: List[bytes] = [
+    parts = [
         (
             f"--{boundary}\r\n"
-            f'Content-Disposition: form-data; name="payload_json"\r\n'
-            f"Content-Type: application/json\r\n\r\n"
+            'Content-Disposition: form-data; name="payload_json"\r\n'
+            "Content-Type: application/json\r\n\r\n"
             f"{json.dumps(payload)}\r\n"
-        ).encode("utf-8"),
-        (
-            f"--{boundary}\r\n"
-            f'Content-Disposition: form-data; name="files[0]"; filename="{header_filename}"\r\n'
-            f"Content-Type: {content_type}\r\n\r\n"
         ).encode("utf-8")
-        + file_bytes
-        + b"\r\n",
-        f"--{boundary}--\r\n".encode("utf-8"),
     ]
+    remaining = _MAX_TOTAL_UPLOAD_BYTES
+    for entry, file_path in zip(attachments, paths):
+        filename = entry["filename"]
+        data = _read_attachment(file_path, remaining)
+        remaining -= len(data)
+        header_filename = filename.replace(chr(92), chr(92) * 2).replace('"', chr(92) + '"')
+        content_type = mimetypes.guess_type(filename)[0] or "application/octet-stream"
+        parts.extend((
+            (
+                f"--{boundary}\r\n"
+                f'Content-Disposition: form-data; name="files[{entry["id"]}]"; filename="{header_filename}"\r\n'
+                f"Content-Type: {content_type}\r\n\r\n"
+            ).encode("utf-8"),
+            data,
+            b"\r\n",
+        ))
+    parts.append(f"--{boundary}--\r\n".encode("utf-8"))
+    if sum(map(len, parts)) > 25 * 1024 * 1024:
+        raise InputValidationError("Multipart request exceeds Discord's 25 MiB request limit.")
     data = b"".join(parts)
-
-    url = f"{DISCORD_API_BASE}{path}"
+    del parts
     req = urllib.request.Request(
-        url,
-        data=data,
-        method=method,
-        headers={
-            "Authorization": f"Bot {token}",
-            "Content-Type": f"multipart/form-data; boundary={boundary}",
-            "User-Agent": _USER_AGENT,
-        },
+        f"{DISCORD_API_BASE}{path}", data=data, method=method,
+        headers={"Authorization": f"Bot {token}",
+                 "Content-Type": f"multipart/form-data; boundary={boundary}",
+                 "User-Agent": _USER_AGENT},
     )
     return _execute_request(req)
 
@@ -533,7 +551,7 @@ def _create_thread(args: dict[str, Any], token: str) -> str:
     embeds = validate_embeds(args["embeds"]) if "embeds" in args else []
     if forum_post and content is None and not embeds:
         return tool_error("Forum and media posts require first-message content or embeds.")
-    if args.get("file_path") is not None:
+    if args.get("file_path") is not None or "file_paths" in args:
         return tool_error("create_thread accepts text and embeds, not file uploads. Use send_message to attach files to an existing thread.")
     message_id = args.get("message_id")
     if message_id is not None and (forum_post or not _is_snowflake(message_id)):
@@ -948,8 +966,10 @@ def _channels_impl(args: Dict[str, Any], **_kw: Any) -> str:
         if action == "send_message":
             content = args.get("content") or ""
             file_path = args.get("file_path")
-            embeds = validate_embeds(args["embeds"]) if "embeds" in args else []
-            if not content.strip() and not file_path and not embeds:
+            files = upload_paths(args)
+            attachments = attachment_metadata(files)
+            embeds = validate_embeds(args["embeds"], attachment_names={a["filename"] for a in attachments}) if "embeds" in args else []
+            if not content.strip() and not files and not embeds:
                 return tool_error("send_message needs 'content', 'file_path' or 'embeds'.")
             if len(content) > 2000:
                 return tool_error(
@@ -983,9 +1003,14 @@ def _channels_impl(args: Dict[str, Any], **_kw: Any) -> str:
                 body["message_reference"] = {"message_id": args["reply_to_message_id"]}
                 allowed_mentions["replied_user"] = False
             if args.get("dry_run"):
-                return tool_result(dry_run=True, method="POST", path=f"/channels/{args['channel_id']}/messages", body=body, file_path=file_path)
+                preview = {"file_paths": files} if "file_paths" in args else {"file_path": file_path}
+                if files:
+                    body["attachments"] = attachments
+                return tool_result(dry_run=True, method="POST", path=f"/channels/{args['channel_id']}/messages", body=body, **preview)
             try:
-                if file_path:
+                if "file_paths" in args:
+                    msg = _discord_upload_files("POST", f"/channels/{args['channel_id']}/messages", token, body, files)
+                elif file_path:
                     msg = _discord_upload_file("POST", f"/channels/{args['channel_id']}/messages", token, body, file_path)
                 else:
                     msg = _discord_request("POST", f"/channels/{args['channel_id']}/messages", token, body)
@@ -1002,6 +1027,8 @@ def _channels_impl(args: Dict[str, Any], **_kw: Any) -> str:
             return _message_receipt(msg, args["channel_id"])
 
         if action == "edit_message":
+            if args.get("file_path") is not None or "file_paths" in args:
+                return tool_error("Attachment uploads are supported by send_message only.")
             content = args.get("content") or ""
             embeds = validate_embeds(args["embeds"]) if "embeds" in args else None
             if embeds is None and not content.strip():
@@ -1047,7 +1074,7 @@ def _channels_impl(args: Dict[str, Any], **_kw: Any) -> str:
 
         return tool_error(f"Unknown discord_channels action: {action}")
 
-    except EmbedError as exc:
+    except (EmbedError, AttachmentError) as exc:
         return tool_error(str(exc))
     except KeyError as exc:
         return tool_error(f"Missing required argument: {exc}")
@@ -1409,8 +1436,8 @@ _CHANNELS_SCHEMA = {
         "Forum/media posts require content or embeds and may require tags. Announcement threads require "
         "an existing message_id. Starter text never pings. If the result includes retry_safe:false, "
         "verify the channel or returned thread before retrying], "
-        "send_message(channel_id, content?, embeds?, file_path?, mention_user_ids?, mention_role_ids?, "
-        "reply_to_message_id?, nonce?) [posts as this bot; content, embeds or file_path (local path to an "
+        "send_message(channel_id, content?, embeds?, file_path? or file_paths?, mention_user_ids?, mention_role_ids?, "
+        "reply_to_message_id?, nonce?) [posts as this bot; content, embeds or local attachments (file_path or file_paths; "
         "image/file to attach, e.g. a chart you just generated) — at least one required; to tag "
         "someone, put <@user_id> or <@&role_id> in content AND list that id in "
         "mention_user_ids/mention_role_ids — nothing pings unless explicitly allow-listed here, "
@@ -1486,6 +1513,7 @@ _CHANNELS_SCHEMA = {
             "webhook_id": {"type": "string"},
             "content": {"type": "string", "description": "Text for send_message, edit_message, or create_thread (max 2000 chars)"},
             "embeds": embed_schema(),
+            "file_paths": {"type": "array", "minItems": 1, "maxItems": 10, "items": {"type": "string"}, "description": "send_message: local file paths; 8 MiB each and 20 MiB combined; use instead of file_path"},
             "file_path": {"type": "string", "description": "send_message: local filesystem path to a file/image to attach (max 8MB)"},
             "message_id": {"type": "string", "description": "For edit_message/delete_message or starting a thread from an existing message"},
             "applied_tags": {

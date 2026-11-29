@@ -24,7 +24,7 @@ Both tools accept an `action` and the arguments for that action. All Discord IDs
 | `list_channel_permissions(channel_id)` | Read a channel's overwrites |
 | `create_webhook(channel_id, name)` | Create a webhook, returns its URL |
 | `list_webhooks(channel_id)` / `delete_webhook(webhook_id)` | Read / remove webhooks |
-| `send_message(channel_id, content?, embeds?, file_path?, mention_user_ids?, mention_role_ids?, reply_to_message_id?, nonce?)` | Post as this bot. At least one of `content`, `embeds`, or a local `file_path` (max 8 MiB) is required. To tag someone: put `<@user_id>`/`<@&role_id>` in `content` **and** list that id in `mention_user_ids`/`mention_role_ids`; nothing pings otherwise, see [Security](../README.md#security) |
+| `send_message(channel_id, content?, embeds?, file_path? or file_paths?, mention_user_ids?, mention_role_ids?, reply_to_message_id?, nonce?)` | Post as this bot. At least one of content, embeds, or local attachments is required. Use file_path for one file or file_paths for multiple files. To tag someone: put `<@user_id>`/`<@&role_id>` in `content` **and** list that id in `mention_user_ids`/`mention_role_ids`; nothing pings otherwise, see [Security](../README.md#security) |
 | `create_thread(channel_id, name, type, content?, embeds?, message_id?, applied_tags?, auto_archive_duration?, slowmode_seconds?)` | Start a public thread or a forum/media post. See [Create a thread](#create-a-thread) for fields and permissions. |
 | `edit_message(channel_id, message_id, content?, embeds?)` | Edit this bot's own prior message; omit embeds to retain them or pass an empty list to remove them. Mentions are disabled |
 | `delete_message(channel_id, message_id)` | Delete a message |
@@ -103,11 +103,38 @@ Pass an optional `embeds` array to `send_message`, `edit_message`, or `create_th
 
 Supported fields include title, description, URL, RGB integer color, timezone-aware ISO 8601 timestamp, fields, author, footer, image and thumbnail. Discord allows up to 10 embeds per message, 25 fields per embed, and 6000 combined text characters across embeds. Individual text limits also apply: title and author name 256, description 4096, field name 256, field value 1024, footer text 2048.
 
-Only HTTP(S) URLs without embedded credentials are accepted. The plugin does not download these URLs. Attachment URLs inside embeds are not supported yet. Response-only fields such as proxy URLs and providers are rejected. Discord may deduplicate embeds that share the same URL.
+HTTP(S) URLs without embedded credentials are accepted. The plugin does not download these URLs. In send_message, image and thumbnail URLs can also reference an image uploaded in the same request with attachment://filename. Response-only fields such as proxy URLs and providers are rejected. Discord may deduplicate embeds that share the same URL.
 
 For edits, omitting embeds preserves the existing array; an explicit empty array removes embeds. An embed-only edit omits the content field, preserving message text. Discord may reject an edit that would leave the message empty. Forum and media starter embeds are submitted with the post creation; text/announcement starters are a separate message after the thread is created.
 
 Use the existing offline dry run to inspect payloads. Rendering and final permission checks remain Discord's responsibility. See the [official message resource](https://docs.discord.com/developers/resources/message#embed-object).
+
+## Send local attachments
+
+Use `file_path` for one local file or `file_paths` for 1 to 10 files, not both. Each file must be regular and at most 8 MiB, with a combined file budget of 20 MiB. These are conservative plugin limits, not Discord account upload entitlements. Multipart requests also respect Discord's 25 MiB message request limit. The plugin prepares all files before sending, so a missing, disallowed or oversized file prevents the entire upload. Upload preparation and transmission are serialized within this plugin process to bound concurrent memory allocations.
+
+For example, send an image inside a rich embed together with a separate report:
+
+```json
+{
+  "action": "send_message",
+  "channel_id": "123456789012345678",
+  "file_paths": ["chart.png", "report.pdf"],
+  "embeds": [
+    {
+      "title": "Report",
+      "image": {"url": "attachment://chart.png"}
+    }
+  ],
+  "dry_run": true
+}
+```
+
+Filenames must be distinct. An embedded attachment reference must match the uploaded basename exactly, use a supported image extension (JPG, JPEG, PNG, WebP or GIF), and contain no spaces, path separators, query or fragment delimiters. File content and final rendering are checked by Discord, not by an image decoder in the plugin.
+
+Dry runs include attachment metadata but do not read or verify file existence, file sizes or upload-root access. The optional upload_roots policy is checked for every file during execution. Remote URLs are never fetched. Adding or replacing files on an existing message and uploading files as thread starter content are not supported; send a separate message to the thread instead.
+
+See [Discord's upload reference](https://docs.discord.com/developers/reference#uploading-files).
 
 ## Retrying messages
 
@@ -221,7 +248,7 @@ Named grants accept the current Discord API v10 permission flags (see [permissio
 | Permission grants | Validated against a fixed name→bit map by default; a raw bitfield override is accepted but logged distinctly (`raw_permissions`/`raw_allow`/`raw_deny`), so a reviewer scanning logs can spot when one was used. |
 | Rate limiting | A 429 is retried once only when Discord supplies a valid delay of at most 10 seconds. Longer delays are returned without an early retry. Applies to JSON and uploads. The process-local limiter learns bucket IDs and separates major resources and credentials. Long known cooldowns return a 429 before network access. It does not coordinate with other plugins or processes. |
 | Mentions | `send_message` is deny-by-default on pings (`allowed_mentions.parse: []`); a target only gets pinged if its id is explicitly passed in `mention_user_ids`/`mention_role_ids`, so message text alone can never trigger `@everyone`/`@here` or an accidental ping. |
-| File uploads | Regular local files only, capped at 8 MiB. Optional `upload_roots` restricts attachments. Remote URLs are not fetched. |
+| File uploads | Regular local files only, up to 10 files, 8 MiB per file and 20 MiB combined. Optional `upload_roots` restricts attachments. Remote URLs are not fetched. |
 | Transport | Authenticated redirects are refused. API error results expose status and available Discord error code, not raw response bodies. |
 | Role hierarchy | Discord enforces this independently; the bot's own role must sit above any role it edits/assigns/deletes, or the API returns 403 regardless of this plugin's config. 403s are enriched with a hint pointing at the likely missing permission or hierarchy issue. Use the read-only hierarchy inspection or optional preflight to diagnose known blockers. |
 

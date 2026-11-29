@@ -19,7 +19,15 @@ def _text(value, limit, label):
     return len(value.strip())
 
 
-def _url(value):
+def _url(value, attachment_names=()):
+    if isinstance(value,str) and value.startswith("attachment://"):
+        filename=value[len("attachment://"):]
+        if (filename not in attachment_names or
+                not filename.lower().endswith((".jpg",".jpeg",".png",".webp",".gif"))
+                or any(c.isspace() or ord(c)<32 or ord(c)==127 for c in filename)
+                or any(c in filename for c in "/\\?#")):
+            raise EmbedError("An attachment image must reference a matching uploaded image filename.")
+        return
     if not isinstance(value,str) or not value or any(c.isspace() or ord(c)<32 or ord(c)==127 for c in value):
         raise EmbedError("Embed URLs must be valid HTTP(S) URLs.")
     try:
@@ -28,10 +36,10 @@ def _url(value):
             raise ValueError
         parsed.port
     except ValueError:
-        raise EmbedError("Embed URLs must be HTTP(S) without credentials; attachment URLs are not yet supported.") from None
+        raise EmbedError("Embed URLs must be HTTP(S) without credentials.") from None
 
 
-def validate_embeds(value):
+def validate_embeds(value, *, attachment_names=()):
     if not isinstance(value,list) or len(value)>10:
         raise EmbedError("embeds must be a list of up to 10 rich embeds.")
     total=0
@@ -54,7 +62,7 @@ def validate_embeds(value):
         for key in ("image","thumbnail"):
             if key in embed:
                 _object(embed[key],("url",),key,("url",))
-                _url(embed[key]["url"])
+                _url(embed[key]["url"], attachment_names)
         for key,text_key,limit,allowed in (
             ("author","name",256,("name","url","icon_url")),
             ("footer","text",2048,("text","icon_url")),
@@ -88,7 +96,7 @@ def embed_schema():
         return result
     def string(n):return {"type":"string","maxLength":n}
     field=obj({"name":string(256),"value":string(1024),"inline":{"type":"boolean"}},("name","value"))
-    image=obj({"url":url},("url",))
+    image=obj({"url":{"type":"string","description":"HTTP(S) URL or attachment://filename for an image uploaded by send_message"}},("url",))
     return {"type":"array","maxItems":10,"description":"Rich embeds for send_message, edit_message or create_thread; combined text max 6000 characters. On edit, omit to preserve or pass [] to remove embeds.",
             "items":obj({"title":string(256),"description":string(4096),"url":url,
                          "color":{"type":"integer","minimum":0,"maximum":0xFFFFFF},

@@ -16,7 +16,7 @@ It adds two tools to Hermes through its public plugin API. Your existing Discord
 | --- | --- |
 | Channels and categories | List, create, rename, move, reorder, archive, and delete channels. |
 | Threads and forums | Create public threads and forum/media posts; manage thread state, membership, forum tags and post tags; configure forum layout, sorting and defaults. |
-| Messages | Read paginated history with author IDs, send, edit, delete, reply, compose rich embeds, attach a local file, and mention selected users or roles. Message creation supports nonce deduplication. |
+| Messages | Read paginated history with author IDs, send, edit, delete, reply, compose rich embeds, send multiple local attachments, and mention selected users or roles. Message creation supports nonce deduplication. |
 | Roles and permissions | Create, edit, reorder, assign, and remove roles; manage channel permission overwrites, inspect permissions calculated by Discord, and diagnose role hierarchy. |
 | Members and moderation | Inspect members, set or clear nicknames and timeouts, kick, and ban. Role and member mutations support audit reasons. |
 | Invites, webhooks, and auditing | Create, list, and revoke invites; manage webhooks; inspect the server audit log. |
@@ -71,7 +71,7 @@ The bot must read the parent channel first. Forum and media posts require starte
 
 > Send a release announcement with a colored embed, a short description, fields for highlights and test results, and a link to the release notes.
 
-The same embed format works for messages, edits, and thread or forum starter messages. No extra configuration is required. See the [embed reference](docs/reference.md#compose-rich-embeds).
+The same embed format works for messages, edits, and thread or forum starter messages. When sending a message, images can also be embedded directly from uploaded files. No extra configuration is required. See the [embed reference](docs/reference.md#compose-rich-embeds).
 
 ### Available tools
 
@@ -167,7 +167,7 @@ See [SECURITY.md](SECURITY.md) for the threat model and vulnerability reporting,
 | Tools are missing | Confirm plugin and toolset selection, then start a new session. |
 | Discord returns 403 | Check channel permissions and the bot's role hierarchy. |
 | Discord returns 429 | The client retries once only for a valid delay of at most 10 seconds; longer waits are returned to the caller. The plugin also tracks exhausted buckets and global cooldowns across its own requests. Native Hermes tools and other processes do not share this state. |
-| Upload rejected | Attach a local file no larger than 8 MiB. Remote URLs are not fetched. |
+| Upload rejected | Send up to 10 local files, at most 8 MiB each and 20 MiB combined. Remote URLs are not fetched. |
 | Thread creation fails | Check the parent type, required tags, and the returned `retry_safe` flag before retrying. |
 
 The plugin can manage accessible private threads but does not yet create private threads. The read-only permission inspection uses Discord’s computed permissions endpoints; automatic hierarchy preflight is optional and covers only supported role and member mutations. Role hierarchy and other operation-specific restrictions still apply, and dry runs cannot establish whether Discord will accept a request.
