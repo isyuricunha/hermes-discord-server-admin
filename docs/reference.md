@@ -37,6 +37,7 @@ Both tools accept an `action` and the arguments for that action. All Discord IDs
 | `list_roles(guild_id)` | List roles |
 | `inspect_permissions(guild_id? or channel_id?, user_id? or role_id?, implicit?)` | Read computed Discord permissions. Omit the subject to inspect the current bot. |
 | `inspect_hierarchy(guild_id, role_id?, user_id?)` | Read bot rank and optional role/member hierarchy eligibility. |
+| `inspect_capabilities(guild_id? or channel_id?)` | Discover current bot permissions and application intent access. |
 | `create_role(guild_id, name, color?, permissions?, hoist?, mentionable?)` | Create a role |
 | `update_role(guild_id, role_id, name?, color?, permissions?, hoist?, mentionable?)` | Edit a role, incl. recoloring |
 | `delete_role(guild_id, role_id)` | **Requires config opt-in** |
@@ -105,6 +106,18 @@ Threads and forum posts accept `auto_archive_duration` (60, 1440, 4320 or 10080 
 Use `discord_roles_members` with `action: inspect_permissions` and exactly one of `guild_id` or `channel_id`. Provide a `user_id` or `role_id` (not both), or omit both to inspect the current bot. For a channel, optional `implicit: false` requests unmasked permissions; the default is true. Discord does not apply implicit masking to bot members.
 
 The [guild](https://docs.discord.com/developers/resources/guild#get-guild-member-permissions) and [channel](https://docs.discord.com/developers/resources/channel#get-channel-member-permissions) REST endpoints perform the calculations. Results include the original bitfield, recognized permission names and unrecognized bits. Roles are evaluated with @everyone, not with any other member roles or member-specific overwrites. Channel permissions for threads use parent overwrites. The caller needs access to the relevant resource. A bitfield is not an authorization guarantee for a particular operation; role hierarchy, thread membership and state, and other contextual restrictions still matter.
+
+## Inspect capabilities
+
+Call `discord_roles_members` with `action: inspect_capabilities` and exactly one of `guild_id` or `channel_id`. The plugin discovers the current bot identity and requests computed permissions from Discord.
+
+The result includes permission prerequisites grouped by capability, with status `present`, `missing` or `unknown`. These statuses describe permission bits, not guaranteed operation success. Channel checks distinguish ordinary messages, threads and forum/media post creation. Guild reports include available feature flags. Thread reports include archive and lock metadata.
+
+Application flags report privileged intent access as `full`, `limited`, `not_indicated` or `unknown`. The current Gateway subscription is not inspected. Application-level intent flags do not establish that the current Gateway connection has subscribed to those intents. See Discord's [application flags](https://docs.discord.com/developers/resources/application#application-flags) and [privileged intents](https://docs.discord.com/developers/events/gateway#privileged-intents).
+
+If a permission or application lookup is denied, the affected information is unknown and the result is marked incomplete. Rate limits and unexpected API failures remain errors rather than false capability claims. Results are limited to selected metadata; raw application objects are never returned.
+
+This action is read-only and advisory. It needs no extra configuration and does not change tool availability. Existing optional administrative scope still applies. Discord retains final authority over every mutation.
 
 ## Inspect hierarchy
 

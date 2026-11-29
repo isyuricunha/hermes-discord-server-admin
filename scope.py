@@ -6,7 +6,7 @@ from typing import Any, TypeGuard
 READ_ACTIONS = frozenset({
     "list_channels", "list_categories", "get_channel", "list_channel_permissions",
     "list_webhooks", "list_messages", "list_roles", "member_info", "list_invites",
-    "list_audit_log", "inspect_permissions", "inspect_hierarchy",
+    "list_audit_log", "inspect_permissions", "inspect_hierarchy", "inspect_capabilities",
 })
 CHANNEL_ACTIONS = frozenset({
     "get_channel", "list_channel_permissions", "update_channel", "archive_channel",
@@ -21,7 +21,7 @@ GUILD_ACTIONS = frozenset({
     "list_audit_log", "update_member", "kick_member", "ban_member", "inspect_hierarchy",
 })
 INDIRECT_ACTIONS = frozenset({"delete_webhook", "revoke_invite"})
-ACTIONS = CHANNEL_ACTIONS | GUILD_ACTIONS | INDIRECT_ACTIONS | {"inspect_permissions"}
+ACTIONS = CHANNEL_ACTIONS | GUILD_ACTIONS | INDIRECT_ACTIONS | {"inspect_permissions", "inspect_capabilities"}
 
 
 class ScopeError(ValueError):
@@ -74,7 +74,7 @@ class Scope:
             raise ScopeError("Administrative resource scope is empty.")
         preview = args.get("dry_run") is True and action not in READ_ACTIONS
         guild_action = action in GUILD_ACTIONS or (
-            action == "inspect_permissions" and not args.get("channel_id"))
+            action in {"inspect_permissions", "inspect_capabilities"} and not args.get("channel_id"))
         if self.channels is not None and (
             guild_action or action in {
                 "create_thread", "delete_channel", "set_channel_permission", "remove_channel_permission"

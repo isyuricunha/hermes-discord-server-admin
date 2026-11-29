@@ -39,6 +39,10 @@ Channel-level scopes deliberately deny guild-wide operations, category mutations
 
 This is a plugin-level restriction, not a global Discord or Hermes sandbox. Native tools, other plugins, direct API clients and previously issued credentials are outside its enforcement boundary. Configure those separately. Resource ownership is verified before execution, not atomically with the Discord mutation; concurrent changes in Discord can affect the result.
 
+## Advisory capability discovery
+
+Capability reports expose selected permission and application intent metadata, not raw application objects, owner information or credentials. Missing or inaccessible metadata is not interpreted as a confirmed denial. Reports respect administrative scope and do not change tool registration, permissions or authorization rules.
+
 ## Additional safeguards
 
 The HTTP client refuses authenticated redirects and avoids exposing raw API error bodies. Discord IDs and operation inputs are checked before HTTP requests. Attachment reads are bounded, and operators can restrict attachments with `discord_server_admin.upload_roots`. The default attachment behavior remains unrestricted for compatibility.

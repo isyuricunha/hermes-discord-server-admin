@@ -57,6 +57,7 @@ from .rate_limits import RateLimits
 from .permissions import PERMISSION_BITS, decode_permissions
 from .scope import ACTIONS as SCOPED_ACTIONS, READ_ACTIONS, Scope, ScopeError, is_snowflake as _is_snowflake
 from .hierarchy import Hierarchy, HierarchyError, HierarchyBlocked, PREFLIGHT_ACTIONS
+from .capabilities import discover, CapabilityError
 
 logger = logging.getLogger(__name__)
 _rate_limits = RateLimits(clock=time.monotonic)
@@ -1113,6 +1114,11 @@ def _roles_members_impl(args: Dict[str, Any], **_kw: Any) -> str:
         if action == "inspect_permissions":
             return _inspect_permissions(args, token)
 
+        if action == "inspect_capabilities":
+            return tool_result(**discover(args,
+                lambda verb, route: _discord_request(verb, route, token),
+                lambda exc: isinstance(exc, DiscordAPIError) and exc.status in (403, 404)))
+
         if action == "inspect_hierarchy":
             guild_id = args.get("guild_id")
             if not _is_snowflake(guild_id):
@@ -1286,7 +1292,7 @@ def _roles_members_impl(args: Dict[str, Any], **_kw: Any) -> str:
 
     except HierarchyBlocked as exc:
         return tool_error(str(exc), hierarchy_blocked=True)
-    except HierarchyError as exc:
+    except (HierarchyError, CapabilityError) as exc:
         return tool_error(str(exc))
     except KeyError as exc:
         return tool_error(f"Missing required argument: {exc}")
@@ -1415,6 +1421,7 @@ _ROLES_MEMBERS_SCHEMA = {
         "Manage Discord roles (name, color, permissions, hoist, mentionable, ordering), "
         "invites, the audit log, and members (nickname, timeout, role assignment, kick, ban). "
         "Actions: list_roles(guild_id), inspect_permissions(guild_id or channel_id, user_id or role_id?, implicit?) [read computed Discord permissions; omit subject to inspect the current bot], "
+        "inspect_capabilities(guild_id or channel_id) [read bot permissions and application intent access; advisory only], "
         "inspect_hierarchy(guild_id, role_id?, user_id?) [read bot rank and role/member eligibility; does not grant permissions], "
         "create_role(guild_id, name, color, permissions), "
         "update_role(guild_id, role_id, ...), delete_role(guild_id, role_id) [requires config "
@@ -1434,7 +1441,7 @@ _ROLES_MEMBERS_SCHEMA = {
             "action": {
                 "type": "string",
                 "enum": [
-                    "list_roles", "reorder_roles", "member_info", "inspect_permissions", "inspect_hierarchy",
+                    "list_roles", "reorder_roles", "member_info", "inspect_permissions", "inspect_hierarchy", "inspect_capabilities",
                     "create_role", "update_role", "delete_role",
                     "assign_role", "remove_role",
                     "create_invite", "list_invites", "revoke_invite", "list_audit_log",

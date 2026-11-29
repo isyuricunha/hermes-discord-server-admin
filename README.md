@@ -132,6 +132,12 @@ discord_server_admin:
 
 The default is false, preserving the normal request flow. When enabled, the check reads live guild and member metadata and denies the operation if a known hierarchy restriction is found or the required metadata cannot be verified. It does not grant permissions or replace Discord's final checks. See the [hierarchy reference](docs/reference.md#inspect-hierarchy).
 
+### Discover bot capabilities
+
+Ask the agent what the bot can do in a server or channel. The read-only `inspect_capabilities` action reports permission requirements, application intent access, guild features, and relevant thread state. No configuration or manual permission list is required. Discovery is advisory: it does not hide tools or automatically block mutations.
+
+See the [capabilities reference](docs/reference.md#inspect-capabilities).
+
 ## Security
 
 - Grant the bot only the Discord permissions it needs. Its actual permissions and role hierarchy still determine which operations Discord accepts.
