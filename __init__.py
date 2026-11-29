@@ -53,7 +53,10 @@ from http.client import HTTPException
 from pathlib import Path
 from typing import Any, Dict, List, Optional, TypeGuard
 
+from .rate_limits import RateLimits
+
 logger = logging.getLogger(__name__)
+_rate_limits = RateLimits(clock=time.monotonic)
 
 DISCORD_API_BASE = "https://discord.com/api/v10"
 
@@ -222,8 +225,19 @@ def _urlopen(req: urllib.request.Request, *, timeout: int):
 
 
 def _execute_request(req: urllib.request.Request, *, retried: bool = False) -> Any:
+    with _rate_limits.lock:
+        delay = _rate_limits.delay(req)
+        if delay > _MAX_RETRY_WAIT:
+            raise DiscordAPIError(429, "", retry_after=delay)
+        if delay:
+            time.sleep(delay)
+        return _execute_admitted_request(req, retried=retried)
+
+
+def _execute_admitted_request(req: urllib.request.Request, *, retried: bool = False) -> Any:
     try:
         with _urlopen(req, timeout=_TIMEOUT) as resp:
+            _rate_limits.observe(req, getattr(resp, "headers", None))
             if resp.status == 204:
                 return None
             raw = resp.read(_RESPONSE_BODY_MAX_BYTES + 1)
@@ -234,11 +248,29 @@ def _execute_request(req: urllib.request.Request, *, retried: bool = False) -> A
         try:
             body = _read_error_body(exc)
             delay = _retry_delay(exc.headers, body) if exc.code == 429 else None
+            if exc.code == 429:
+                try:
+                    payload = json.loads(body)
+                except (ValueError, TypeError):
+                    payload = {}
+                globally_limited = (
+                    (isinstance(payload, dict) and payload.get("global") is True)
+                    or (exc.headers is not None and (
+                        exc.headers.get("X-RateLimit-Global") == "true"
+                        or exc.headers.get("X-RateLimit-Scope") == "global"
+                    ))
+                )
+                _rate_limits.observe(req, exc.headers, retry_after=delay,
+                                     globally_limited=globally_limited)
         finally:
             exc.close()
-        if not retried and delay is not None and delay <= _MAX_RETRY_WAIT:
-            time.sleep(delay)
-            return _execute_request(req, retried=True)
+        if not retried and delay is not None:
+            wait = max(delay, _rate_limits.delay(req))
+            if wait <= _MAX_RETRY_WAIT:
+                time.sleep(wait)
+                return _execute_admitted_request(req, retried=True)
+        if exc.code == 429 and delay is not None:
+            delay = max(delay, _rate_limits.delay(req))
         raise DiscordAPIError(exc.code, body, retry_after=delay) from exc
 
 
