@@ -196,3 +196,25 @@ def test_round_12_voice_limit(plugin):
 def test_round_12_update_stage_limit(plugin):
     assert call(plugin,"update_channel",channel_id="1",user_limit=10000,dry_run=True)["body"]["user_limit"]==10000
 
+
+
+
+@pytest.mark.parametrize("action,roles,opts",[
+ ("create_channel",False,{"guild_id":"1","name":""}),
+ ("create_category",False,{"guild_id":"1","name":None}),
+ ("create_role",True,{"guild_id":"1","name":"x"*101}),
+ ("send_message",False,{"channel_id":"1","content":123}),
+ ("send_message",False,{"channel_id":"1","file_path":123}),
+ ("update_channel",False,{"channel_id":"1","topic":False}),
+ ("update_member",True,{"guild_id":"1","user_id":"2","nickname":{}}),
+])
+def test_round_13_invalid_text_fields(plugin,action,roles,opts):
+    with patch.object(plugin,"_discord_request") as request:
+        assert "error" in call(plugin,action,roles=roles,**opts)
+        request.assert_not_called()
+
+def test_round_13_preserve_formatting(plugin):
+    for action in ("send_message","edit_message"):
+        r=call(plugin,action,channel_id="1",message_id="2",content="  code\n  ",dry_run=True)
+        assert r["body"]["content"]=="  code\n  "
+

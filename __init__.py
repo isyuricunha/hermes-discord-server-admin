@@ -553,6 +553,14 @@ def _validate_common_fields(args: dict[str, Any]) -> None:
             type(value) is not int or value < lower or (upper is not None and value > upper)
         ):
             raise ValueError(f"{field} is outside the supported integer range.")
+    if "name" in args and (
+        not isinstance(args["name"], str) or not args["name"].strip() or len(args["name"]) > 100
+    ):
+        raise ValueError("name must be a non-empty string of up to 100 characters.")
+    for field in ("topic", "nickname", "content", "file_path"):
+        value = args.get(field)
+        if value is not None and not isinstance(value, str):
+            raise ValueError(f"{field} must be a string.")
     timeout = args.get("timeout_minutes")
     if timeout is not None and (
         type(timeout) not in (int, float) or not 0 <= timeout <= 40320
@@ -747,9 +755,9 @@ def _channels_handler(args: Dict[str, Any], **_kw: Any) -> str:
             return tool_result(success=True, message=f"Permission overwrite removed from channel {args['channel_id']} for {args['target_id']}.")
 
         if action == "send_message":
-            content = str(args.get("content") or "").strip()
+            content = args.get("content") or ""
             file_path = args.get("file_path")
-            if not content and not file_path:
+            if not content.strip() and not file_path:
                 return tool_error("send_message needs 'content' and/or 'file_path'.")
             if len(content) > 2000:
                 return tool_error(
@@ -783,8 +791,8 @@ def _channels_handler(args: Dict[str, Any], **_kw: Any) -> str:
             return tool_result(success=True, message_id=msg.get("id"), channel_id=args["channel_id"])
 
         if action == "edit_message":
-            content = str(args.get("content") or "").strip()
-            if not content:
+            content = args.get("content") or ""
+            if not content.strip():
                 return tool_error("edit_message needs non-empty 'content'.")
             if len(content) > 2000:
                 return tool_error(f"content is {len(content)} chars, Discord's limit is 2000.")
