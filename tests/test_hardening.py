@@ -121,3 +121,27 @@ def test_round_07_null_id(plugin,action,roles,field):
         assert field in call(plugin,action,roles=roles,**args)["error"]
         request.assert_not_called()
 
+
+
+
+@pytest.mark.parametrize("action,roles,options", [
+    ("list_messages",False,{"limit":101}),("list_messages",False,{"limit":0}),
+    ("list_audit_log",True,{"limit":-1}),("list_audit_log",True,{"limit":True}),
+    ("create_channel",False,{"slowmode_seconds":21601}),("create_channel",False,{"slowmode_seconds":-1}),
+    ("create_channel",False,{"nsfw":"false"}),("update_channel",False,{"position":-1}),
+    ("create_channel",False,{"bitrate":7999}),("create_channel",False,{"user_limit":100}),
+    ("update_channel",False,{"default_auto_archive_duration":90}),
+    ("create_invite",True,{"max_age":604801}),("create_invite",True,{"max_uses":101}),
+    ("create_invite",True,{"temporary":"false"}),("create_role",True,{"hoist":"false"}),
+    ("ban_member",True,{"delete_message_seconds":-1}),
+    ("update_member",True,{"timeout_minutes":40321}),("update_member",True,{"timeout_minutes":-1}),
+    ("update_member",True,{"timeout_minutes":float("nan")}),
+    ("update_member",True,{"timeout_minutes":True}),
+])
+def test_round_08_invalid_fields(plugin,action,roles,options):
+    with patch.object(plugin,"_discord_request") as request:
+        result=call(plugin,action,roles=roles,guild_id="1",channel_id="2",user_id="3",
+                    name="test",dry_run=True,**options)
+        assert next(iter(options)) in result["error"]
+        request.assert_not_called()
+

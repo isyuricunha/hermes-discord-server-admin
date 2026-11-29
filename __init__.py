@@ -47,6 +47,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import re
 import os
 import time
@@ -541,6 +542,31 @@ def _validate_target_ids(args: dict[str, Any]) -> None:
         raise ValueError("invite_code must be a single Discord invite code.")
 
 
+def _validate_common_fields(args: dict[str, Any]) -> None:
+    for field in ("nsfw", "hoist", "mentionable", "temporary"):
+        if field in args and args[field] is not None and type(args[field]) is not bool:
+            raise ValueError(f"{field} must be a boolean.")
+    for field, lower, upper in (
+        ("limit", 1, 100), ("slowmode_seconds", 0, 21600),
+        ("position", 0, None), ("user_limit", 0, 99),
+        ("bitrate", 8000, None), ("max_age", 0, 604800),
+        ("max_uses", 0, 100), ("delete_message_seconds", 0, 604800),
+    ):
+        value = args.get(field)
+        if value is not None and (
+            type(value) is not int or value < lower or (upper is not None and value > upper)
+        ):
+            raise ValueError(f"{field} is outside the supported integer range.")
+    timeout = args.get("timeout_minutes")
+    if timeout is not None and (
+        type(timeout) not in (int, float) or not 0 <= timeout <= 40320
+    ):
+        raise ValueError("timeout_minutes must be between 0 and 40320 (28 days).")
+    duration = args.get("default_auto_archive_duration")
+    if duration is not None and (type(duration) is not int or duration not in (60, 1440, 4320, 10080)):
+        raise ValueError("default_auto_archive_duration must be 60, 1440, 4320 or 10080.")
+
+
 def _channels_handler(args: Dict[str, Any], **_kw: Any) -> str:
     action = str(args.get("action") or "").strip()
     token = _get_bot_token()
@@ -549,6 +575,7 @@ def _channels_handler(args: Dict[str, Any], **_kw: Any) -> str:
 
     try:
         _validate_target_ids(args)
+        _validate_common_fields(args)
         if "dry_run" in args and type(args["dry_run"]) is not bool:
             raise ValueError("dry_run must be a boolean.")
     except ValueError as exc:
@@ -808,6 +835,7 @@ def _roles_members_handler(args: Dict[str, Any], **_kw: Any) -> str:
 
     try:
         _validate_target_ids(args)
+        _validate_common_fields(args)
         if "dry_run" in args and type(args["dry_run"]) is not bool:
             raise ValueError("dry_run must be a boolean.")
     except ValueError as exc:
