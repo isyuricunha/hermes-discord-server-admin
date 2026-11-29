@@ -110,7 +110,7 @@ a review.
 | Destructive actions | `delete_channel`, `delete_role`, `kick_member`, `ban_member` are **deny-by-default**. Only run when explicitly named in `discord_server_admin.destructive_actions` (list or comma-separated string) in `config.yaml`. |
 | Preview before committing | Every mutating action supports `dry_run: true`; including the four gated ones, since a dry run makes no real API call and is safe to preview before deciding to enable it. |
 | Permission grants | Validated against a fixed name→bit map by default; a raw bitfield override is accepted but logged distinctly (`raw_permissions`/`raw_allow`/`raw_deny`), so a reviewer scanning logs can spot when one was used. |
-| Rate limiting | A 429 is retried once after sleeping for Discord's own `Retry-After`; relevant for bulk reorganizations (many channels/roles touched in one operation). |
+| Rate limiting | A 429 is retried once only when Discord supplies a valid delay of at most 10 seconds. Longer delays are returned without an early retry. Applies to JSON and uploads. |
 | Mentions | `send_message` is deny-by-default on pings (`allowed_mentions.parse: []`); a target only gets pinged if its id is explicitly passed in `mention_user_ids`/`mention_role_ids`, so message text alone can never trigger `@everyone`/`@here` or an accidental ping. |
 | File uploads | `multipart/form-data`, capped at 8 MiB, no third-party dependency. Path must be a real local file; remote URLs aren't fetched. |
 | Role hierarchy | Discord enforces this independently; the bot's own role must sit above any role it edits/assigns/deletes, or the API returns 403 regardless of this plugin's config. 403s are enriched with a hint pointing at the likely missing permission or hierarchy issue. |

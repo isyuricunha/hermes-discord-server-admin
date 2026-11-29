@@ -39,8 +39,7 @@ Security model
   useful for an agent (or the operator watching the transcript) to
   preview a bulk reorganization before committing to it.
 - Rate limiting: on HTTP 429, the request is retried once after
-  sleeping for Discord's own ``Retry-After`` value (bulk operations —
-  e.g. reorganizing many channels — are the realistic trigger).
+  waiting the Discord-provided delay, if it is at most 10 seconds.
 """
 
 from __future__ import annotations
@@ -145,10 +144,62 @@ def _destructive_allowed(action: str) -> bool:
 
 
 class DiscordAPIError(Exception):
-    def __init__(self, status: int, body: str):
+    def __init__(self, status: int, body: str, retry_after: float | None = None):
         self.status = status
         self.body = body
-        super().__init__(f"Discord API error {status}: {body[:300]}")
+        self.retry_after = retry_after
+        super().__init__(f"Discord API error {status}")
+
+
+_MAX_RETRY_WAIT = 10.0
+
+
+def _read_error_body(exc: urllib.error.HTTPError) -> str:
+    try:
+        return exc.read(_RESPONSE_BODY_MAX_BYTES).decode("utf-8", errors="replace")
+    except (OSError, TypeError, AttributeError, ValueError, HTTPException):
+        return ""
+
+
+def _retry_delay(headers: Any, body: str) -> float | None:
+    try:
+        payload = json.loads(body)
+    except (TypeError, ValueError):
+        payload = {}
+    candidates = [headers.get("Retry-After") if headers else None,
+                  payload.get("retry_after") if isinstance(payload, dict) else None]
+    delays = []
+    for value in candidates:
+        try:
+            if isinstance(value, bool):
+                continue
+            delay = float(value)
+            if math.isfinite(delay) and delay >= 0:
+                delays.append(delay)
+        except (TypeError, ValueError, OverflowError):
+            continue
+    return max(delays) if delays else None
+
+
+def _execute_request(req: urllib.request.Request, *, retried: bool = False) -> Any:
+    try:
+        with urllib.request.urlopen(req, timeout=_TIMEOUT) as resp:
+            if resp.status == 204:
+                return None
+            raw = resp.read(_RESPONSE_BODY_MAX_BYTES + 1)
+            if len(raw) > _RESPONSE_BODY_MAX_BYTES:
+                raise DiscordAPIError(502, "response body too large")
+            return json.loads(raw.decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        try:
+            body = _read_error_body(exc)
+            delay = _retry_delay(exc.headers, body) if exc.code == 429 else None
+        finally:
+            exc.close()
+        if not retried and delay is not None and delay <= _MAX_RETRY_WAIT:
+            time.sleep(delay)
+            return _execute_request(req, retried=True)
+        raise DiscordAPIError(exc.code, body, retry_after=delay) from exc
 
 
 def _discord_request(
@@ -170,28 +221,7 @@ def _discord_request(
             "User-Agent": "hermes-discord-server-admin-plugin (https://github.com/Ryvexam/hermes-discord-server-admin-plugin)",
         },
     )
-    try:
-        with urllib.request.urlopen(req, timeout=_TIMEOUT) as resp:
-            if resp.status == 204:
-                return None
-            raw = resp.read(_RESPONSE_BODY_MAX_BYTES + 1)
-            if len(raw) > _RESPONSE_BODY_MAX_BYTES:
-                raise DiscordAPIError(502, "response body too large")
-            return json.loads(raw.decode("utf-8"))
-    except urllib.error.HTTPError as exc:
-        if exc.code == 429 and not _retried:
-            try:
-                retry_after = float(exc.headers.get("Retry-After", "1"))
-            except (TypeError, ValueError):
-                retry_after = 1.0
-            time.sleep(min(retry_after, 10.0))
-            return _discord_request(method, path, token, body, _retried=True)
-        error_body = ""
-        try:
-            error_body = exc.read(_RESPONSE_BODY_MAX_BYTES).decode("utf-8", errors="replace")
-        except Exception:
-            pass
-        raise DiscordAPIError(exc.code, error_body) from exc
+    return _execute_request(req, retried=_retried)
 
 
 def _discord_upload_file(
@@ -246,21 +276,7 @@ def _discord_upload_file(
             "User-Agent": "hermes-discord-server-admin-plugin (https://github.com/Ryvexam/hermes-discord-server-admin-plugin)",
         },
     )
-    try:
-        with urllib.request.urlopen(req, timeout=_TIMEOUT) as resp:
-            if resp.status == 204:
-                return None
-            raw = resp.read(_RESPONSE_BODY_MAX_BYTES + 1)
-            if len(raw) > _RESPONSE_BODY_MAX_BYTES:
-                raise DiscordAPIError(502, "response body too large")
-            return json.loads(raw.decode("utf-8"))
-    except urllib.error.HTTPError as exc:
-        error_body = ""
-        try:
-            error_body = exc.read(_RESPONSE_BODY_MAX_BYTES).decode("utf-8", errors="replace")
-        except Exception:
-            pass
-        raise DiscordAPIError(exc.code, error_body) from exc
+    return _execute_request(req)
 
 
 def _enrich_403(action: str, body: str) -> str:
@@ -835,6 +851,8 @@ def _channels_handler(args: Dict[str, Any], **_kw: Any) -> str:
         if action in ("get_channel", "create_thread"):
             return tool_error("Could not read the Discord guild channel. Check the ID and VIEW_CHANNEL permission.",
                               http_status=exc.status)
+        if exc.status == 429:
+            return tool_error("Discord rate limit reached. Wait before retrying.", http_status=429, retry_after=exc.retry_after)
         if exc.status == 403:
             return tool_error(_enrich_403(action, exc.body))
         return tool_error(f"Discord API error ({exc.status}): {exc.body[:500]}")
@@ -1041,6 +1059,8 @@ def _roles_members_handler(args: Dict[str, Any], **_kw: Any) -> str:
                     "Unknown Member: this user is not a member of the specified guild, or the user/guild ID is incorrect. Verify the guild and actual user ID from trusted context; do not retry the unchanged lookup.",
                     discord_code=10007, http_status=404, retryable=False,
                 )
+        if exc.status == 429:
+            return tool_error("Discord rate limit reached. Wait before retrying.", http_status=429, retry_after=exc.retry_after)
         if exc.status == 403:
             return tool_error(_enrich_403(action, exc.body))
         return tool_error(f"Discord API error ({exc.status}): {exc.body[:500]}")

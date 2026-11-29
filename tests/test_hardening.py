@@ -225,3 +225,45 @@ def test_round_14_clear_nickname(plugin):
     r=call(plugin,"update_member",roles=True,guild_id="1",user_id="2",nickname=None,dry_run=True)
     assert r["body"]=={"nick":None}
 
+
+
+
+def http_error(delay=None,body=b"{}",status=429):
+    headers=Message()
+    if delay is not None: headers["Retry-After"]=str(delay)
+    return HTTPError("https://discord.com/api/v10/channels/1/messages",status,"error",headers,io.BytesIO(body))
+
+class Response(io.BytesIO):
+    status=200
+
+@pytest.mark.parametrize("header,body,expected",[
+ (None,b'{"retry_after":0.5}',0.5),
+ ("0.1",b'{"retry_after":0.5}',0.5),
+ ("NaN",b'{"retry_after":0.25}',0.25),
+])
+def test_round_15_valid_delays(plugin,header,body,expected):
+    with patch.object(plugin.urllib.request,"urlopen",side_effect=[http_error(header,body),Response(b'{"ok":true}')]) as net, patch.object(plugin.time,"sleep") as sleep:
+        assert plugin._discord_request("GET","/channels/1","fixture-token")=={"ok":True}
+        sleep.assert_called_once_with(expected)
+        assert net.call_count==2
+
+@pytest.mark.parametrize("header,body,delay",[
+ ("65",b'{}',65.0),(None,b'{"retry_after":1337}',1337.0),
+ ("-1",b'{}',None),("inf",b'{}',None),("invalid",b'{}',None),
+])
+def test_round_15_never_retry_early(plugin,header,body,delay):
+    with patch.object(plugin.urllib.request,"urlopen",side_effect=http_error(header,body)) as net, patch.object(plugin.time,"sleep") as sleep:
+        with pytest.raises(plugin.DiscordAPIError) as err:
+            plugin._discord_request("GET","/channels/1","fixture-token")
+        assert err.value.retry_after==delay
+        net.assert_called_once()
+        sleep.assert_not_called()
+
+def test_round_15_upload_retry(plugin,tmp_path):
+    file=tmp_path/"example.txt"
+    file.write_bytes(b"hello")
+    with patch.object(plugin.urllib.request,"urlopen",side_effect=[http_error("0"),Response(b'{"id":"2"}')]) as net, patch.object(plugin.time,"sleep"):
+        assert plugin._discord_upload_file("POST","/channels/1/messages","fixture-token",{},str(file))=={"id":"2"}
+        assert net.call_count==2
+        assert net.call_args_list[0].args[0].data==net.call_args_list[1].args[0].data
+

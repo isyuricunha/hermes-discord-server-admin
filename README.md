@@ -105,7 +105,7 @@ See [SECURITY.md](SECURITY.md) for the threat model and vulnerability reporting,
 | --- | --- |
 | Tools are missing | Confirm plugin and toolset selection, then start a new session. |
 | Discord returns 403 | Check channel permissions and the bot's role hierarchy. |
-| Discord returns 429 | The client retries once using Discord's retry delay; it is not a full rate-limit scheduler. |
+| Discord returns 429 | The client retries once only for a valid delay of at most 10 seconds; longer waits are returned to the caller. |
 | Upload rejected | Attach a local file no larger than 8 MiB. Remote URLs are not fetched. |
 | Thread creation fails | Check the parent type, required tags, and the returned `retry_safe` flag before retrying. |
 
