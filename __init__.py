@@ -932,8 +932,10 @@ def _channels_handler(args: Dict[str, Any], **_kw: Any) -> str:
                 {
                     "id": m.get("id"),
                     "author": (m.get("author") or {}).get("username"),
+                    "author_id": (m.get("author") or {}).get("id"),
                     "content": m.get("content"),
                     "timestamp": m.get("timestamp"),
+                    "edited_timestamp": m.get("edited_timestamp"),
                 }
                 for m in msgs
             ])

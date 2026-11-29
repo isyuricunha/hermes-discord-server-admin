@@ -418,3 +418,14 @@ def test_round_24_ambiguous_send_timeout(plugin):
         assert result["retry_safe"] is False
         req.assert_called_once()
 
+
+
+
+def test_round_25_message_identity(plugin):
+    message={"id":"2","author":{"id":"3","username":"helper"},"content":"hello","timestamp":"2026-01-01T00:00:00Z","edited_timestamp":"2026-01-01T00:01:00Z"}
+    with patch.object(plugin,"_discord_request",return_value=[message]):
+        entry=call(plugin,"list_messages",channel_id="1")["messages"][0]
+        assert entry["author_id"]=="3"
+        assert entry["edited_timestamp"]==message["edited_timestamp"]
+        assert entry["author"]=="helper"
+
