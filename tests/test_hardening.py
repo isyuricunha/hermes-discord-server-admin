@@ -541,4 +541,3 @@ def test_round_28_mutation_matrix_covers_schema(plugin):
     roles=set(plugin._ROLES_MEMBERS_SCHEMA["parameters"]["properties"]["action"]["enum"])
     assert set(_CHANNEL_DRY_RUNS) == channels-{"list_channels","list_categories","list_channel_permissions","get_channel","list_webhooks","list_messages"}
     assert set(_ROLE_DRY_RUNS) == roles-{"list_roles","member_info","list_invites","list_audit_log"}
-
