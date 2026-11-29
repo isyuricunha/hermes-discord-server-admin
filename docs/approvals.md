@@ -13,7 +13,7 @@ The registered Discord administration tools use the same Hermes tool-approval ga
 
 Routine reads, ordinary messages, regular channel creation and offline dry runs do not prompt. Role assignment inspects the target role before dispatch. Structural plans only perform an additional read-only diff when their definition might contain sensitive changes; unchanged exported metadata alone does not trigger approval.
 
-The approval summary uses neutral action labels and resource IDs, not user-defined text, secrets or a particular agent's identity. Review the target and any planned diff before accepting. The rule key is a SHA-256 fingerprint of the exact tool, arguments and relevant permission evidence. Session and permanent approval choices are managed by Hermes and do not approve unrelated targets or modified payloads.
+The approval summary uses neutral action labels, resource IDs, and operation-specific impact statements. For an interactive request, the plugin attempts read-only metadata lookup for the exact channel or role and includes a safe name when available. Names containing markup, links, controls or other unsupported characters are omitted; the ID is authoritative. The summary does not include message content, topics, tokens, personal identities or arbitrary reasons. Explicit host bypass does not trigger these extra display-only reads. Review the target and any planned diff before accepting. The rule key is a SHA-256 fingerprint of the exact tool, arguments and relevant permission evidence. Session and permanent approval choices are managed by Hermes and do not approve unrelated targets or modified payloads.
 
 ## Policy and compatibility
 
@@ -23,7 +23,7 @@ The canonical Hermes gate decides according to the operator-selected policy, inc
 
 After approval, the plugin checks credentials and scope again, and rechecks elevated role-assignment permissions. Structural apply continues to check its plan fingerprint, hierarchy and write receipts. These checks cannot make Discord mutations atomic, and they do not replace Discord's permissions. Other direct API clients, native tools and unrelated plugin tools have their own policies. This policy does not classify every possible change in server visibility.
 
-If a user denies a request or does not respond, do not retry through another tool or change configuration to bypass the decision. Preview or inspect instead.
+Refused requests return approval_outcome, executed: false and retry_safe: false. The outcome distinguishes explicit denial, timeout, failed delivery, cancellation, unavailable interactive context, invalid responses and adapter errors. Unknown host outcomes map to unavailable; the plugin never guesses from free-text errors or repeats private refusal reasons. If the user denies a request or does not respond, do not retry through another tool or change configuration to bypass the decision. Preview or inspect instead. The standard card header and synthetic tool label are owned by Hermes; the plugin customizes the reason/impact section only.
 
 See [Hermes event hooks](https://hermes-agent.nousresearch.com/docs/user-guide/features/hooks) and [Hermes approval implementation](https://github.com/NousResearch/hermes-agent/blob/main/tools/approval.py).
 

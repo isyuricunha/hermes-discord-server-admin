@@ -128,7 +128,7 @@ discord_server_admin:
   destructive_actions: []
 ```
 
-Only add an action name if you intend to allow it. Valid entries are `delete_channel`, `delete_role`, `kick_member`, `ban_member`, and `bulk_delete_messages`. Other mutating actions are not covered by this opt-in list. Elevated permission grants, privileged role assignment, and sensitive structural plans use the native gate independently. See [Native approvals](docs/approvals.md).
+Only add an action name if you intend to allow it. Valid entries are `delete_channel`, `delete_role`, `kick_member`, `ban_member`, and `bulk_delete_messages`. Other mutating actions are not covered by this opt-in list. Elevated permission grants, privileged role assignment, and sensitive structural plans use the native gate independently. The native card includes operation-specific impact and verified resource identifiers, with safe names when available. Refused operations expose a structured approval outcome. See [Native approvals](docs/approvals.md).
 
 Optionally restrict attachments to operator-controlled directories with `discord_server_admin.upload_roots`:
 

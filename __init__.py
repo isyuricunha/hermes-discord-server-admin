@@ -67,7 +67,8 @@ from .automod import ACTIONS as AUTOMOD_ACTIONS, READ as AUTOMOD_READ, execute a
 from .scheduled_events import ACTIONS as EVENT_ACTIONS, READ as EVENT_READ, execute as manage_event
 from .reporting import ACTIONS as REPORT_ACTIONS, execute as report_server
 from .structure import ACTIONS as STRUCTURE_ACTIONS, execute as manage_structure
-from .approvals import request_native_approval, elevated, role_evidence, description as approval_description
+from .approvals import (ApprovalDecision, approval_error, request_native_approval, elevated, role_evidence,
+                        description as approval_description)
 from .moderation import (GUILD_ACTIONS as BAN_ACTIONS, CHANNEL_ACTIONS as MOD_CHANNEL_ACTIONS,
                          guild_execute as manage_bans, channel_execute as manage_moderation)
 
@@ -766,6 +767,7 @@ def _scoped_handler(handler, schema, args: Dict[str, Any], *, native_approval=Fa
             sensitive = action in _DESTRUCTIVE_ACTIONS and not _destructive_allowed(action)
             evidence = None
             role_check = None
+            steps = None
             if action in ("create_role", "update_role"):
                 bits = _resolve_permissions(args.get("permissions"), args.get("raw_permissions"))
                 if bits is not None:
@@ -811,8 +813,12 @@ def _scoped_handler(handler, schema, args: Dict[str, Any], *, native_approval=Fa
                 preview = json.loads(handler({**args, "dry_run": True}))
                 if preview.get("dry_run") is not True:
                     return tool_result(**preview)
-                if not request_native_approval(schema["name"], args, approval_description(action, args, evidence), evidence):
-                    return tool_error("Approval required or denied. Do not retry or bypass the approval gate.")
+                decision = request_native_approval(schema["name"], args,
+                    lambda interactive: approval_description(action, args, evidence, steps=steps,
+                        request=(lambda method, route: _discord_request(method, route, credential)) if interactive else None),
+                    evidence)
+                if decision.approved is not True:
+                    return tool_result(**approval_error(decision))
                 # Re-check current operator scope after the potentially long human wait.
                 if _get_bot_token() != credential:
                     return tool_error("Bot credentials changed during approval. Request a new approval.")

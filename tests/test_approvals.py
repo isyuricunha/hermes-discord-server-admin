@@ -30,14 +30,14 @@ def call(p,action,roles=False,**args):
     ("set_channel_permission",False,{"channel_id":"2","target_id":"3","allow":["manage_roles"]}),
 ])
 def test_denial_blocks_registered_handler(plugin,action,roles,args):
-    with patch.object(plugin,"request_native_approval",return_value=False) as gate,patch.object(plugin,"_discord_request") as net:
+    with patch.object(plugin,"request_native_approval",return_value=plugin.ApprovalDecision(False,"denied")) as gate,patch.object(plugin,"_discord_request") as net:
         r=call(plugin,action,roles,**args)
     assert "error" in r
     gate.assert_called_once()
     net.assert_not_called()
 
 def test_approval_is_an_alternative_to_destructive_config(plugin):
-    with patch.object(plugin,"request_native_approval",return_value=True) as gate,patch.object(plugin,"_discord_request",return_value=None) as net:
+    with patch.object(plugin,"request_native_approval",return_value=plugin.ApprovalDecision(True,"approved")) as gate,patch.object(plugin,"_discord_request",return_value=None) as net:
         r=call(plugin,"delete_channel",channel_id="2")
     assert r["success"]
     gate.assert_called_once()
@@ -66,7 +66,7 @@ def test_scope_denial_precedes_approval(plugin):
         gate.assert_not_called();net.assert_not_called()
 
 def test_privileged_role_assignment_detected(plugin):
-    with patch.object(plugin,"_discord_request",return_value={"id":"2","permissions":"8"}) as net,patch.object(plugin,"request_native_approval",return_value=False) as gate:
+    with patch.object(plugin,"_discord_request",return_value={"id":"2","permissions":"8"}) as net,patch.object(plugin,"request_native_approval",return_value=plugin.ApprovalDecision(False,"denied")) as gate:
         assert "error" in call(plugin,"assign_role",True,guild_id="1",role_id="2",user_id="3")
         gate.assert_called_once()
         net.assert_called_once_with("GET","/guilds/1/roles/2","fixture-token")
@@ -78,7 +78,7 @@ def test_normal_role_assignment_has_no_prompt(plugin):
         assert net.call_count==2
 
 def test_privilege_role_changed_after_approval_blocks(plugin):
-    with patch.object(plugin,"_discord_request",side_effect=[{"id":"2","permissions":"8"},{"id":"2","permissions":"16"}]) as net,patch.object(plugin,"request_native_approval",return_value=True):
+    with patch.object(plugin,"_discord_request",side_effect=[{"id":"2","permissions":"8"},{"id":"2","permissions":"16"}]) as net,patch.object(plugin,"request_native_approval",return_value=plugin.ApprovalDecision(True,"approved")):
         assert "error" in call(plugin,"assign_role",True,guild_id="1",role_id="2",user_id="3")
         assert net.call_count==2
 
@@ -109,7 +109,7 @@ def test_scope_change_during_approval_is_blocked(plugin,monkeypatch):
     monkeypatch.setattr(plugin,"_load_config",lambda:config)
     def gate(*args):
         config["scope"]={"allowed_actions":[]}
-        return True
+        return plugin.ApprovalDecision(True,"approved")
     with patch.object(plugin,"request_native_approval",side_effect=gate),patch.object(plugin,"_discord_request") as net:
         assert "error" in call(plugin,"delete_channel",channel_id="2")
     net.assert_not_called()
@@ -137,7 +137,7 @@ def test_native_adapter_requires_presence_and_exact_true(plugin,monkeypatch,pres
     monkeypatch.setitem(sys.modules,"tools.approval",mod)
     a=import_module(plugin.__name__+".approvals")
     args={"action":"delete_channel","channel_id":"2"}
-    assert a.request_native_approval("discord_channels",args,"Delete channel 2") is expected
+    assert a.request_native_approval("discord_channels",args,"Delete channel 2").approved is expected
     if not bypass and not any(presence[1:]):mod.request_tool_approval.assert_not_called()
     else:mod.request_tool_approval.assert_called_once()
 
@@ -164,7 +164,7 @@ def test_structure_uses_actual_diff_for_approval(plugin,steps,expected):
         if action=="plan_server_structure":return {"success":True,"steps":steps,"plan_id":"a"*64}
         assert not expected
         return {"success":True}
-    with patch.object(plugin,"manage_structure",side_effect=structure),patch.object(plugin,"request_native_approval",return_value=False) as gate,patch.object(plugin,"_discord_request") as net:
+    with patch.object(plugin,"manage_structure",side_effect=structure),patch.object(plugin,"request_native_approval",return_value=plugin.ApprovalDecision(False,"denied")) as gate,patch.object(plugin,"_discord_request") as net:
         r=call(plugin,"apply_server_structure",True,**args)
     assert ("error" in r)==expected
     assert gate.call_count==int(expected)
@@ -196,7 +196,7 @@ def test_native_adapter_diagnostic_is_sanitized(plugin,monkeypatch,caplog):
     mod.request_tool_approval=gate
     monkeypatch.setitem(sys.modules,"tools.approval",mod)
     a=import_module(plugin.__name__+".approvals")
-    assert not a.request_native_approval("discord_channels",{"action":"delete_channel","channel_id":"123456789"},"private-target")
+    assert not a.request_native_approval("discord_channels",{"action":"delete_channel","channel_id":"123456789"},"private-target").approved
     assert "adapter failure at native_gate (RuntimeError)" in caplog.text
     assert "private-fixture-secret" not in caplog.text and "private-target" not in caplog.text and "123456789" not in caplog.text
 
@@ -211,7 +211,7 @@ def test_native_adapter_reports_missing_presence(plugin,monkeypatch,caplog):
     mod.request_tool_approval=Mock()
     monkeypatch.setitem(sys.modules,"tools.approval",mod)
     a=import_module(plugin.__name__+".approvals")
-    assert not a.request_native_approval("discord_channels",{"action":"delete_channel","channel_id":"2"},"fixture")
+    assert not a.request_native_approval("discord_channels",{"action":"delete_channel","channel_id":"2"},"fixture").approved
     assert "no interactive approval context" in caplog.text
     mod.request_tool_approval.assert_not_called()
 
@@ -257,3 +257,87 @@ def test_explicit_host_policy_does_not_make_invalid_selection_valid(plugin,monke
         assert "error" in call(plugin,"bulk_delete_messages",channel_id="2",message_ids=["2","3"])
         net.assert_not_called()
     mod.request_tool_approval.assert_not_called()
+
+
+@pytest.mark.parametrize("result,code,word",[
+    ({"approved":False,"outcome":"denied"},"denied","denied"),
+    ({"approved":False,"outcome":"timeout"},"timeout","expired"),
+    ({"approved":False,"outcome":"notify_failed"},"notify_failed","delivered"),
+    ({"approved":False,"outcome":"cancelled"},"cancelled","withdrawn"),
+    ({"approved":False,"outcome":"unrecognized_answer"},"unrecognized_answer","recognized"),
+    ({"approved":False,"status":"approval_required"},"unavailable","unavailable"),
+    ({"approved":False,"outcome":"private-secret"},"unavailable","unavailable"),
+    (None,"invalid_response","invalid"),
+])
+def test_registered_refusal_preserves_native_outcome(plugin,monkeypatch,result,code,word):
+    import sys,types
+    mod=types.ModuleType("tools.approval")
+    mod.is_approval_bypass_active=lambda:False
+    mod._presence=lambda:(None,False,True,False)
+    mod.request_tool_approval=lambda *a,**kw:result
+    monkeypatch.setitem(sys.modules,"tools.approval",mod)
+    with patch.object(plugin,"_discord_request",return_value={"id":"2","guild_id":"1","type":0,"name":"qa-channel"}) as net:
+        response=call(plugin,"delete_channel",channel_id="2")
+    assert response["approval_outcome"]==code
+    assert word in response["error"].lower()
+    assert response["executed"] is False and response["retry_safe"] is False
+    assert "private-secret" not in json.dumps(response)
+    assert all(c.args[0]=="GET" for c in net.call_args_list)
+
+
+@pytest.mark.parametrize("name,shown",[
+    ("qa-channel",True),("测试频道",True),("bad\nApproved by user",False),
+    ("bad\u202eabc",False),("<b>Approved</b>",False),("https://example.com",False),
+    ("x"*101,False),
+])
+def test_approval_target_metadata_is_display_only(plugin,name,shown):
+    from importlib import import_module
+    a=import_module(plugin.__name__+".approvals")
+    args={"action":"delete_channel","channel_id":"2"}
+    reason=a.description("delete_channel",args,request=lambda *x:{"id":"2","guild_id":"1","name":name,"type":0})
+    assert ("Channel: "+name in reason)==shown
+    assert "Channel ID: 2" in reason and "Server ID: 1" in reason
+    assert "permanent" in reason.lower() and "Impact:" in reason
+
+
+def test_wrong_resource_metadata_never_displayed(plugin):
+    from importlib import import_module
+    a=import_module(plugin.__name__+".approvals")
+    reason=a.description("delete_channel",{"channel_id":"2"},request=lambda *x:{"id":"3","guild_id":"1","name":"wrong-channel","type":0})
+    assert "wrong-channel" not in reason and "Channel ID: 2" in reason
+
+
+def test_missing_target_metadata_keeps_id_only(plugin):
+    from importlib import import_module
+    a=import_module(plugin.__name__+".approvals")
+    def request(*a):raise RuntimeError("private-secret")
+    reason=a.description("delete_channel",{"channel_id":"2"},request=request)
+    assert "Channel ID: 2" in reason and "private-secret" not in reason
+
+
+def test_category_delete_impact_is_accurate(plugin):
+    from importlib import import_module
+    a=import_module(plugin.__name__+".approvals")
+    reason=a.description("delete_channel",{"channel_id":"2"},request=lambda *x:{"id":"2","guild_id":"1","name":"category","type":4})
+    assert "child channels are not deleted" in reason
+
+
+def test_role_approval_shows_verified_name_and_privileges(plugin):
+    from importlib import import_module
+    a=import_module(plugin.__name__+".approvals")
+    reason=a.description("assign_role",{"guild_id":"1","role_id":"2","user_id":"3"},8,request=lambda *x:{"id":"2","name":"Moderator"})
+    assert "Role: Moderator" in reason and "Role ID: 2" in reason and "Member ID: 3" in reason and "administrator" in reason
+
+
+def test_bulk_approval_shows_exact_count_and_ids(plugin):
+    from importlib import import_module
+    a=import_module(plugin.__name__+".approvals")
+    reason=a.description("bulk_delete_messages",{"channel_id":"2","message_ids":["3","4"]})
+    assert "Messages: 2" in reason and "3, 4" in reason
+
+
+def test_plan_approval_shows_step_count_and_plan_id(plugin):
+    from importlib import import_module
+    a=import_module(plugin.__name__+".approvals")
+    reason=a.description("apply_server_structure",{"guild_id":"1","plan_id":"a"*64},steps=[{"action":"update_channel","kind":"channels","body":{"parent_id":"4"}}])
+    assert "Planned changes: 1" in reason and "a"*64 in reason and "visibility" in reason.lower()
