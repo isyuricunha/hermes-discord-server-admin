@@ -1,9 +1,12 @@
 """Adapter to the native Hermes tool approval gate, with exact operation keys."""
 import hashlib
 import json
+import logging
 from .permissions import PERMISSION_BITS
 from .admin_common import AdminError
 from .scope import is_snowflake
+
+logger = logging.getLogger(__name__)
 
 SENSITIVE_PERMISSIONS = frozenset({
     "administrator", "manage_guild", "manage_roles", "manage_channels",
@@ -30,16 +33,34 @@ def request_native_approval(tool_name, args, reason, evidence=None):
     than relying on a pre-hook decision that does not carry a trusted grant
     into the handler. Presence is a version-sensitive Hermes adapter.
     """
+    stage = "import"
     try:
         from tools.approval import request_tool_approval, is_approval_bypass_active, _presence
+        stage = "bypass_check"
         if is_approval_bypass_active():
+            logger.warning("Discord approval blocked: host bypass active")
             return False
+        stage = "presence_check"
         _, cli, gateway, ask = _presence()
         if not (cli or gateway or ask):
+            logger.warning("Discord approval blocked: no interactive approval context")
             return False
+        stage = "native_gate"
         result = request_tool_approval(tool_name, reason, rule_key=approval_key(tool_name,args,evidence))
-        return isinstance(result,dict) and result.get("approved") is True and not is_approval_bypass_active()
-    except Exception:
+        if not isinstance(result, dict) or result.get("approved") is not True:
+            outcome = result.get("outcome") if isinstance(result, dict) else None
+            if outcome not in ("denied", "timeout", "notify_failed", "cancelled", "blocked", "unrecognized_answer"):
+                outcome = "pending_or_unavailable" if isinstance(result, dict) and result.get("pending_approval") else "unavailable"
+            logger.warning("Discord approval blocked: native gate outcome=%s", outcome)
+            return False
+        stage = "post_approval_bypass_check"
+        if is_approval_bypass_active():
+            logger.warning("Discord approval blocked: host bypass active after decision")
+            return False
+        return True
+    except Exception as exc:
+        # Do not log exception text, payloads, session keys, or credentials.
+        logger.warning("Discord approval blocked: adapter failure at %s (%s)", stage, type(exc).__name__)
         return False
 
 

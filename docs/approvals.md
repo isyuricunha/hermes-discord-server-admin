@@ -26,3 +26,5 @@ After approval, the plugin checks credentials and scope again, and rechecks elev
 If a user denies a request or does not respond, do not retry through another tool or change configuration to bypass the decision. Preview or inspect instead.
 
 See [Hermes event hooks](https://hermes-agent.nousresearch.com/docs/user-guide/features/hooks) and [Hermes approval implementation](https://github.com/NousResearch/hermes-agent/blob/main/tools/approval.py).
+
+If a native approval fails before a card is displayed, inspect the host log for the fixed "Discord approval blocked" diagnostic. It distinguishes bypass, missing interactive context, gate outcome and adapter exception stage without logging arguments, credentials or session identifiers. Never modify preauthorization to work around a refused request.

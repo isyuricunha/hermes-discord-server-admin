@@ -179,3 +179,35 @@ def test_stale_sensitive_plan_does_not_prompt(plugin):
         r=call(plugin,"apply_server_structure",True,**args)
     assert "stale" in r["error"]
     gate.assert_not_called()
+
+
+
+def test_native_adapter_diagnostic_is_sanitized(plugin,monkeypatch,caplog):
+    import sys,types
+    from importlib import import_module
+    mod=types.ModuleType("tools.approval")
+    mod.is_approval_bypass_active=lambda:False
+    mod._presence=lambda:(None,False,True,False)
+    def gate(*args,**kw):
+        raise RuntimeError("private-fixture-secret")
+    mod.request_tool_approval=gate
+    monkeypatch.setitem(sys.modules,"tools.approval",mod)
+    a=import_module(plugin.__name__+".approvals")
+    assert not a.request_native_approval("discord_channels",{"action":"delete_channel","channel_id":"123456789"},"private-target")
+    assert "adapter failure at native_gate (RuntimeError)" in caplog.text
+    assert "private-fixture-secret" not in caplog.text and "private-target" not in caplog.text and "123456789" not in caplog.text
+
+
+def test_native_adapter_reports_missing_presence(plugin,monkeypatch,caplog):
+    import sys,types
+    from importlib import import_module
+    from unittest.mock import Mock
+    mod=types.ModuleType("tools.approval")
+    mod.is_approval_bypass_active=lambda:False
+    mod._presence=lambda:(None,False,False,False)
+    mod.request_tool_approval=Mock()
+    monkeypatch.setitem(sys.modules,"tools.approval",mod)
+    a=import_module(plugin.__name__+".approvals")
+    assert not a.request_native_approval("discord_channels",{"action":"delete_channel","channel_id":"2"},"fixture")
+    assert "no interactive approval context" in caplog.text
+    mod.request_tool_approval.assert_not_called()
