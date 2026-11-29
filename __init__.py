@@ -61,6 +61,18 @@ from typing import Any, Dict, List, Optional, TypeGuard
 logger = logging.getLogger(__name__)
 
 DISCORD_API_BASE = "https://discord.com/api/v10"
+
+
+def _plugin_version() -> str:
+    try:
+        manifest = Path(__file__).with_name("plugin.yaml").read_text(encoding="utf-8")
+    except OSError:
+        return "0.0.0"
+    match = re.search(r"(?m)^version: ([0-9]+[.][0-9]+[.][0-9]+(?:[-+][a-zA-Z0-9.-]+)?)$", manifest)
+    return match.group(1) if match else "0.0.0"
+
+
+_USER_AGENT = f"DiscordBot (https://github.com/isyuricunha/hermes-discord-server-admin, {_plugin_version()})"
 _TIMEOUT = 15
 _RESPONSE_BODY_MAX_BYTES = 1_000_000
 _MAX_UPLOAD_BYTES = 8 * 1024 * 1024  # conservative; default bot upload cap is higher but varies by server boost tier
@@ -252,7 +264,7 @@ def _discord_request(
         headers={
             "Authorization": f"Bot {token}",
             "Content-Type": "application/json",
-            "User-Agent": "hermes-discord-server-admin-plugin (https://github.com/Ryvexam/hermes-discord-server-admin-plugin)",
+            "User-Agent": _USER_AGENT,
         },
     )
     if reason is not None:
@@ -336,7 +348,7 @@ def _discord_upload_file(
         headers={
             "Authorization": f"Bot {token}",
             "Content-Type": f"multipart/form-data; boundary={boundary}",
-            "User-Agent": "hermes-discord-server-admin-plugin (https://github.com/Ryvexam/hermes-discord-server-admin-plugin)",
+            "User-Agent": _USER_AGENT,
         },
     )
     return _execute_request(req)

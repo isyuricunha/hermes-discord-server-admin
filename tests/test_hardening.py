@@ -472,3 +472,19 @@ def test_round_26_invalid_or_empty_roots_deny_upload(plugin,tmp_path,monkeypatch
             plugin._discord_upload_file("POST","/channels/1/messages","fixture-token",{},str(file))
         net.assert_not_called()
 
+
+
+
+def test_round_27_user_agent(plugin,tmp_path):
+    from pathlib import Path
+    import re
+    manifest=Path(plugin.__file__).with_name("plugin.yaml").read_text()
+    version=re.search(r"(?m)^version: (.+)$",manifest).group(1)
+    expected=f"DiscordBot (https://github.com/isyuricunha/hermes-discord-server-admin, {version})"
+    file=tmp_path/"example.txt"
+    file.write_text("hello")
+    with patch.object(plugin,"_urlopen",side_effect=[Response(b'{}'),Response(b'{}')]) as net:
+        plugin._discord_request("GET","/channels/1","fixture-token")
+        plugin._discord_upload_file("POST","/channels/1/messages","fixture-token",{},str(file))
+        assert all(c.args[0].get_header("User-agent")==expected for c in net.call_args_list)
+
