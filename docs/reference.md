@@ -79,8 +79,11 @@ Both tools accept an `action` and the arguments for that action. All Discord IDs
 | `list_event_users(guild_id, event_id, limit?, before? or after?)` | Read subscriber IDs with pagination. |
 | `audit_server_security(guild_id, private_channel_ids?, report_limit?)` | Review server security using a bounded read-only snapshot. |
 | `analyze_server(guild_id, inactive_days?, report_limit?)` | Read aggregate membership and channel activity hints. |
+| `export_server_structure(guild_id)` | Export a versioned structural snapshot and fingerprint. |
+| `plan_server_structure(guild_id, desired_structure)` | Compute a read-only diff and plan ID. |
+| `apply_server_structure(guild_id, desired_structure, plan_id)` | Apply the verified plan sequentially, without deletion. |
 
-Every mutating action accepts `dry_run: true`. It returns the planned HTTP method, path, and body without making an API call. Useful
+Every mutating action accepts `dry_run: true`. Single-request previews return the method, path and applicable body without calling Discord; the composite structural apply preview identifies the plan and notes that live validation is required. Useful
 for previewing a bulk reorganization (or a destructive action) before
 committing, and works even when the action isn't opted into yet (see
 Security).
@@ -277,6 +280,10 @@ Channel counts are grouped by Discord channel type. For text, announcement, foru
 Both reports respect optional guild/action scope and are denied under channel-only scope. The Discord API omits channels the bot cannot view, and these snapshots exclude threads. The complete flag means sufficient metadata was returned for the implemented checks, not exhaustive server coverage. REST reads are not atomic and may reflect concurrent changes. No report makes changes or stores a persistent history.
 
 References: [Guild resource](https://docs.discord.com/developers/resources/guild), [Channel resource](https://docs.discord.com/developers/resources/channel), [Webhook resource](https://docs.discord.com/developers/resources/webhook), [Permissions](https://docs.discord.com/developers/topics/permissions).
+
+## Server as Code
+
+Use `export_server_structure`, `plan_server_structure` and `apply_server_structure` for versioned structural snapshots and targeted reconciliation. See [the structural planning guide](structure.md) for the supported definition, safety rules, example and recovery procedure.
 
 ## Inspect permissions
 

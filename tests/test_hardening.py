@@ -552,8 +552,12 @@ def test_round_28_all_mutations_preview_without_network_or_file_reads(plugin,rol
     with patch.object(plugin,"_discord_request") as req, patch.object(plugin,"_discord_upload_file") as upload, patch.object(plugin,"_urlopen") as net:
         result=call(plugin,action,roles=roles,dry_run=True,**options)
         assert result["dry_run"] is True
-        assert result["method"] in {"POST","PATCH","PUT","DELETE"}
-        assert result["path"].startswith("/")
+        if action == "apply_server_structure":
+            assert result["composite"] is True and result["requires_live_plan_validation"] is True
+            assert "method" not in result and "path" not in result
+        else:
+            assert result["method"] in {"POST","PATCH","PUT","DELETE"}
+            assert result["path"].startswith("/")
         req.assert_not_called()
         upload.assert_not_called()
         net.assert_not_called()

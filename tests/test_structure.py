@@ -34,6 +34,8 @@ class API:
             if path.startswith("/channels/") and "/permissions/member/9" in path:return {"permissions":"8"}
             if path=="/guilds/1":return {"id":"1","owner_id":"99","roles":self.roles+[role("10","bot",position=10)]}
             if path=="/guilds/1/members/9":return {"user":{"id":"9"},"roles":["10"]}
+            if path.startswith("/guilds/1/roles/"):return next(r for r in self.roles if r["id"]==path.split("/")[-1])
+            if path.startswith("/channels/"):return next(r for r in self.channels if r["id"]==path.split("/")[-1])
             raise AssertionError(path)
         self.writes.append((method,path,body,kw))
         if self.failure and len(self.writes)==self.failure:raise TimeoutError("private-fixture")
@@ -130,7 +132,8 @@ def test_partial_failure_reports_confirmed_and_pending(plugin):
 def test_apply_dry_run_is_offline(plugin):
     with patch.object(plugin,"_discord_request") as req:
         r=call(plugin,"apply_server_structure",desired_structure=desired(),plan_id="a"*64,dry_run=True)
-    assert r["dry_run"] and r["method"]=="PATCH" and r["requires_live_plan_validation"]
+    assert r["dry_run"] and r["composite"] and r["requires_live_plan_validation"]
+    assert "method" not in r and "path" not in r
     req.assert_not_called()
 
 def test_scope_cannot_bypass_underlying_action(plugin):
@@ -232,3 +235,34 @@ def test_final_readback_failure_reports_receipts(plugin):
         r=call(plugin,"apply_server_structure",desired_structure=d,plan_id=plan["plan_id"])
     assert r["retry_safe"] is False and len(r["completed"])==1
     assert "private-fixture" not in json.dumps(r)
+
+
+def test_unsupported_channel_type_can_roundtrip_but_not_mutate(plugin):
+    api=API();api.channels.append(channel("5","other",14))
+    with patch.object(plugin,"_discord_request",side_effect=api):
+        snapshot=call(plugin,"export_server_structure")["snapshot"]
+        assert call(plugin,"plan_server_structure",desired_structure=snapshot)["steps"]==[]
+        assert "error" in call(plugin,"plan_server_structure",desired_structure=desired(channels=[{"id":"5","name":"new"}]))
+
+
+def test_target_change_between_preflight_and_write_stops_plan(plugin):
+    api=API();d=desired(channels=[{"id":"3","name":"renamed"}])
+    def request(method,path,token,*body,**kw):
+        if method=="GET" and path=="/channels/3":
+            api.channels[0]["name"]="changed-after-preflight"
+        return api(method,path,token,*body,**kw)
+    with patch.object(plugin,"_discord_request",side_effect=request):
+        plan=call(plugin,"plan_server_structure",desired_structure=d)
+        r=call(plugin,"apply_server_structure",desired_structure=d,plan_id=plan["plan_id"])
+    assert "error" in r and not api.writes and r["completed"]==[]
+
+
+def test_guild_permission_metadata_malformed_is_not_success(plugin):
+    api=API();d=desired(channels=[{"id":"3","name":"renamed"}])
+    def request(method,path,token,*body,**kw):
+        if path=="/guilds/1/permissions/member/9":return []
+        return api(method,path,token,*body,**kw)
+    with patch.object(plugin,"_discord_request",side_effect=request):
+        plan=call(plugin,"plan_server_structure",desired_structure=d)
+        r=call(plugin,"apply_server_structure",desired_structure=d,plan_id=plan["plan_id"])
+    assert "error" in r and not api.writes

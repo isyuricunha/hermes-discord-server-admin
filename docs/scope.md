@@ -45,6 +45,10 @@ The guild/channel scope applies to reads and writes, including calls with a misl
 
 Mutating actions still support offline `dry_run: true`. Static restrictions are checked immediately. A preview with unresolved ownership includes `scope_verified: false` and is not an authorization decision. The plugin performs the required checks at execution time.
 
+## Composite structural plans
+
+Server structure export, planning and apply are guild-wide actions and are denied when a channel allowlist is configured. When an action allowlist exists, applying a plan also requires permission for each constituent create/update action. A plan is not approval to bypass any policy. See [Server as Code](structure.md).
+
 ## Enforcement boundary
 
 - The two plugin tools enforce these restrictions on every call. Hermes native Discord tools and other API clients do not inherit them. Restrict native toolsets or configure `discord.server_actions` separately.

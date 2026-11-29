@@ -40,6 +40,12 @@ Use `action: audit_server_security` for a read-only review of privileged roles, 
 
 Use `action: analyze_server` for approximate membership, role counts and activity hints. Set inactive_days only when the user requests a different threshold. Do not label channels abandoned solely from a last-message ID, or sum overlapping role counts. Both reports exclude hidden channels and threads; no message history or individual member list is needed. Resolve names only when necessary and authorized, and avoid exposing private report details publicly.
 
+## Plan and apply server structure
+
+Use `action: export_server_structure` for a versioned snapshot. Use `action: plan_server_structure` with a version-1 desired_structure (roles and channels) to compute the exact diff. Existing resources use IDs; new resources use distinct keys and new categories may be referenced by parent_key. Omitted resources are preserved. Review the changes and obtain authorization before calling `action: apply_server_structure` with the identical definition and returned plan_id. Do not treat the fingerprint as approval.
+
+Apply does not delete or automatically roll back resources. A stale plan needs a fresh export and diff. After a partial result, use confirmed resource IDs, inspect the uncertain step, and plan the unfinished changes. Do not replay creation steps blindly. Structural definitions do not recreate all Discord settings or permissions overwrites. See the repository's Server as Code guide for the full contract.
+
 ## Diagnose permissions and role hierarchy
 
 Use `discord_roles_members` with `action: inspect_capabilities` and exactly one guild or channel ID when the user asks what the bot can do. Permission flags are not an execution guarantee. If intent information is unknown, say so rather than asking for extra access automatically.

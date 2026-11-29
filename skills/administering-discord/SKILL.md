@@ -1,6 +1,6 @@
 ---
 name: administering-discord
-description: Manage Discord servers, channels, roles, permissions, members, threads, forum posts, webhooks, invites, messages, AutoMod, scheduled events, security audits, server analytics and moderation through Hermes. Use for administrative requests, permission diagnostics, server organization and recovering from Discord API errors.
+description: Manage Discord servers, channels, roles, permissions, members, threads, forum posts, webhooks, invites, messages, AutoMod, scheduled events, security audits, server analytics, structural planning and moderation through Hermes. Use for administrative requests, permission diagnostics, server organization and recovering from Discord API errors.
 ---
 
 # Administering Discord
@@ -10,7 +10,7 @@ Use the Discord tools already available in the session. The bot's existing Disco
 ## Choose the tool
 
 - Use `discord_channels` for channel/category organization, permission overwrites, webhooks, messages, reactions and threads/forum posts.
-- Use `discord_roles_members` for roles, members, invitations, audit logs, AutoMod, scheduled events, server reports and capability diagnostics.
+- Use `discord_roles_members` for roles, members, invitations, audit logs, AutoMod, scheduled events, server reports, structural plans and capability diagnostics.
 - Use native Hermes Discord tools for capabilities they already provide, such as finding guilds or members and pinning messages. Respect restrictions on both toolsets; never switch tools to evade a denial.
 - Inspect the actual tool schema for supported arguments. Do not guess endpoints, IDs, actions or response fields.
 

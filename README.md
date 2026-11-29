@@ -23,6 +23,7 @@ It adds two tools to Hermes through its public plugin API. Your existing Discord
 | Scheduled events | Manage voice, stage and external events, including status and subscriber lists. |
 | Security audit | Review privileged roles, default-role visibility, category mismatches, incoming webhooks and guild security settings. |
 | Server analytics | Inspect approximate member and online counts, role membership totals, channel types and activity hints. |
+| Server as Code | Export versioned role/channel snapshots, preview structural changes, and apply a fresh, reviewed plan without deleting unrelated resources. |
 | Invites, webhooks, and auditing | Create, list, and revoke invites; manage webhooks; inspect the server audit log. |
 
 ## Install
@@ -93,12 +94,18 @@ See the [AutoMod guide](docs/reference.md#manage-automod) and [scheduled event g
 
 Each report uses three read-only Discord REST requests, excluding transport retries. No monitoring service, additional configuration, message history downloads, or member enumeration is required. Reports explicitly identify incomplete coverage and never contain webhook tokens. See [security audit](docs/reference.md#audit-server-security) and [server analytics](docs/reference.md#analyze-server).
 
+### Manage server structure as code
+
+> Export the current server structure, then plan a new category and two text channels. Show me the changes before applying them.
+
+The plugin supports JSON snapshots and targeted structural definitions. Planning is read-only. Apply requires the same definition and the returned plan ID, checks permissions and freshness, and verifies the changes. It never deletes resources automatically. See the [Server as Code guide](docs/structure.md).
+
 ### Available tools
 
 | Tool | Scope |
 | --- | --- |
 | `discord_channels` | Channels, categories, threads, messages, channel permissions, and webhooks. |
-| `discord_roles_members` | Roles, members, moderation, AutoMod, scheduled events, invites, audit logs, and server reports. |
+| `discord_roles_members` | Roles, members, moderation, AutoMod, scheduled events, invites, audit logs, server reports, and structural plans. |
 
 The [tool reference](docs/reference.md) lists the actions, arguments, permissions, and limits for both tools.
 

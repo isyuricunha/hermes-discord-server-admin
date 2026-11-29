@@ -51,6 +51,10 @@ AutoMod rules are disabled by default on creation unless explicitly enabled. Ale
 
 Security audit and analytics respect guild/action scope and are denied with channel-only scope. Reports use three bounded REST reads (excluding retries), no individual member enumeration or message history reads, and return only selected aggregate fields, resource IDs and fixed recommendations. Raw webhook URLs, tokens and creator details are never returned by the audit. Findings do not authorize automatic remediation, and missing visibility or metadata is not evidence of safety. Reports do not establish individual member permissions or prove inactivity.
 
+## Structural plans
+
+Structural export and planning are read-only and scoped to a guild. Apply verifies the current projected state and the exact definition against the plan fingerprint, enforces constituent action allowlists, checks Discord permissions and hierarchy, and verifies receipts. The fingerprint is not authorization. Structural plans never delete resources or replay member-specific overwrites. Managed roles and @everyone are protected from modification. Existing channel overwrite fingerprints are verified after changes. No atomicity or rollback is promised; external clients may change state between checks. Names and IDs in snapshots can be sensitive. See [structural planning](docs/structure.md).
+
 ## Additional safeguards
 
 The HTTP client refuses authenticated redirects and avoids exposing raw API error bodies. Discord IDs and operation inputs are checked before HTTP requests. Attachment reads are bounded per file and per request, and operators can restrict attachments with `discord_server_admin.upload_roots`. The default attachment behavior remains unrestricted for compatibility.

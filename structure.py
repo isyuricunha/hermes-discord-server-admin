@@ -98,7 +98,7 @@ def definition(value,guild):
                 elif not existing:data["permissions"]="0"
             else:
                 if "type" in row or not existing:
-                    if type(row.get("type")) is not int or row["type"] not in TYPES:raise AdminError("Unsupported structural channel type.")
+                    if type(row.get("type")) is not int or (not existing and row["type"] not in TYPES):raise AdminError("Unsupported structural channel type.")
                 if "parent_id" in row and "parent_key" in row:raise AdminError("Choose parent_id or parent_key.")
                 if row.get("parent_id") is not None:ident(row["parent_id"])
                 if "parent_key" in row and not isinstance(row["parent_key"],str):raise AdminError("Invalid parent key.")
@@ -130,10 +130,12 @@ def plan(current,desired):
             else:
                 if not new and "type" in body:raise AdminError("Channel type changes are not supported.")
                 kind_=row.get("type",old["type"] if old else None)
+                if kind_ not in TYPES and (body or "parent_key" in row):
+                    raise AdminError("Unsupported structural channel type for a mutation.")
                 if "parent_key" in row:
                     if row["parent_key"] not in categories:raise AdminError("Parent key must reference a new category.")
                     body["parent_key"]=row["parent_key"]
-                parent=body.get("parent_id",old.get("parent_id") if old else None)
+                parent=None if "parent_key" in body else body.get("parent_id",old.get("parent_id") if old else None)
                 if parent is not None and (parent not in channels or channels[parent]["type"]!=4):
                     raise AdminError("Parent must be an existing visible category.")
                 if kind_==4 and (parent is not None or "parent_key" in body):raise AdminError("Categories cannot be nested.")
@@ -159,7 +161,9 @@ def _preflight(guild,steps,request,allowed):
     bot=request("GET","/users/@me")
     if not isinstance(bot,dict) or bot.get("bot") is not True:raise AdminError("Discord did not confirm bot identity.")
     bot_id=ident(bot.get("id"))
-    effective=int(bits(request("GET",f"/guilds/{guild}/permissions/member/{bot_id}").get("permissions")))
+    raw=request("GET",f"/guilds/{guild}/permissions/member/{bot_id}")
+    if not isinstance(raw,dict):raise AdminError("Invalid guild permission response.")
+    effective=int(bits(raw.get("permissions")))
     def has(raw,flag):return bool(raw&(P["administrator"]|P[flag]))
     hierarchy=None
     for step in steps:
@@ -194,8 +198,8 @@ def execute(action,args,request,allowed):
         if not isinstance(expected,str) or not re.fullmatch(r"[0-9a-f]{64}",expected):
             raise AdminError("Provide the plan_id from plan_server_structure.")
         if args.get("dry_run") is True:
-            return {"dry_run":True,"method":"PATCH","path":f"/guilds/{guild}","plan_id":expected,
-                    "requires_live_plan_validation":True,"note":"Composite preview only; no single PATCH is sent."}
+            return {"dry_run":True,"composite":True,"guild_id":guild,"plan_id":expected,
+                    "requires_live_plan_validation":True,"note":"Use plan_server_structure to obtain the live list of planned changes."}
     current=snapshot(guild,request)
     steps=plan(current,desired)
     plan_id=digest({"snapshot":current,"desired":desired,"steps":steps})
@@ -209,6 +213,7 @@ def execute(action,args,request,allowed):
         raise AdminError("Server changed during preflight; generate a new plan.")
     completed=[];created={}
     original_channels={row["id"]:row for row in current["channels"]}
+    original_roles={row["id"]:row for row in current["roles"]}
     for i,step in enumerate(steps):
         body=dict(step["body"]);ref=step["ref"]
         if "parent_key" in body:body["parent_id"]=created[body.pop("parent_key")]
@@ -216,6 +221,13 @@ def execute(action,args,request,allowed):
         path=f"/guilds/{guild}/roles" if step["kind"]=="roles" else f"/guilds/{guild}/channels" if new else f"/channels/{ref}"
         if step["kind"]=="roles" and not new:path+="/"+ref
         try:
+            if not new:
+                original=(original_roles if step["kind"]=="roles" else original_channels)[ref]
+                actual=request("GET",path)
+                actual=_role(actual) if step["kind"]=="roles" else _channel(actual,guild)
+                if any(actual.get(k)!=v for k,v in original.items() if k!="position"):
+                    return {"error":"Target changed during apply; export and replan.","completed":completed,
+                            "failed_step":i,"pending_steps":len(steps)-i,"retry_safe":False}
             raw=request("POST" if new else "PATCH",path,body)
             row=_role(raw) if step["kind"]=="roles" else _channel(raw,guild)
             if (not new and row["id"]!=ref) or (new and row["id"] in {r["id"] for r in current[step["kind"]]}|set(created.values())) or not _matches(row,body):
