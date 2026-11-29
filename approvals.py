@@ -37,14 +37,15 @@ def request_native_approval(tool_name, args, reason, evidence=None):
     try:
         from tools.approval import request_tool_approval, is_approval_bypass_active, _presence
         stage = "bypass_check"
-        if is_approval_bypass_active():
-            logger.warning("Discord approval blocked: host bypass active")
-            return False
+        # The canonical Hermes gate owns the operator's approval policy.
+        # Presence is required when that policy calls for interactive approval.
+        host_policy = is_approval_bypass_active()
         stage = "presence_check"
-        _, cli, gateway, ask = _presence()
-        if not (cli or gateway or ask):
-            logger.warning("Discord approval blocked: no interactive approval context")
-            return False
+        if not host_policy:
+            _, cli, gateway, ask = _presence()
+            if not (cli or gateway or ask):
+                logger.warning("Discord approval blocked: no interactive approval context")
+                return False
         stage = "native_gate"
         result = request_tool_approval(tool_name, reason, rule_key=approval_key(tool_name,args,evidence))
         if not isinstance(result, dict) or result.get("approved") is not True:
@@ -53,11 +54,8 @@ def request_native_approval(tool_name, args, reason, evidence=None):
                 outcome = "pending_or_unavailable" if isinstance(result, dict) and result.get("pending_approval") else "unavailable"
             logger.warning("Discord approval blocked: native gate outcome=%s", outcome)
             return False
-        stage = "post_approval_bypass_check"
-        if is_approval_bypass_active():
-            logger.warning("Discord approval blocked: host bypass active after decision")
-            return False
-        return True
+        # This path is reached only after an affirmative native decision.
+        return result.get("approved") is True
     except Exception as exc:
         # Do not log exception text, payloads, session keys, or credentials.
         logger.warning("Discord approval blocked: adapter failure at %s (%s)", stage, type(exc).__name__)

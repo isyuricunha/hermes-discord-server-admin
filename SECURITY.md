@@ -58,7 +58,7 @@ Structural export and planning are read-only and scoped to a guild. Apply verifi
 
 ## Native approval boundary
 
-Registered tools escalate sensitive operations through the host's approval gate at the handler boundary. The plugin binds the rule key to exact arguments and role permission evidence, rechecks scope after approval, and never accepts model-supplied approval flags. Bypass modes and unavailable interactive contexts are not treated as approval. See [native approvals](docs/approvals.md) for the supported operations and compatibility boundary.
+Registered tools escalate sensitive operations through the host's approval gate at the handler boundary. The plugin binds the rule key to exact arguments and role permission evidence, rechecks scope after approval, and never accepts model-supplied approval flags. Explicit host policy is evaluated by the native gate, including YOLO and approvals.mode: off. Without explicit host authorization, unavailable interactive contexts remain blocked. Scope, validation and Discord permissions still apply. See [native approvals](docs/approvals.md) for the supported operations and compatibility boundary.
 
 ## Additional safeguards
 

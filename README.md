@@ -119,9 +119,9 @@ See [the skill](skills/administering-discord/SKILL.md) and its [workflow referen
 
 The plugin reads the existing bot token from the environment. Never include tokens in tool arguments, chat messages, or bug reports.
 
-Channel deletion, role deletion, kicks, bans and bulk message deletion require native Hermes approval by default when invoked through the registered tools. On supported interactive surfaces, Hermes presents its own approval prompt. Routine operations do not require this approval. An explicit destructive-action opt-in still preauthorizes that action, including low-level calls.
+Channel deletion, role deletion, kicks, bans and bulk message deletion require native Hermes approval by default when invoked through the registered tools. The native Hermes gate honors the operator-selected approval mode, including explicit YOLO or approvals.mode: off. On supported interactive surfaces, Hermes presents its own approval prompt when required. Routine operations do not require this approval. An explicit destructive-action opt-in still preauthorizes that action, including low-level calls.
 
-The following configuration keeps the preauthorization list empty, so registered destructive operations require approval:
+The following configuration keeps the preauthorization list empty, so registered destructive operations follow the native approval policy:
 
 ```yaml
 discord_server_admin:

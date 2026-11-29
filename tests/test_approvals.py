@@ -117,7 +117,10 @@ def test_scope_change_during_approval_is_blocked(plugin,monkeypatch):
 
 @pytest.mark.parametrize("presence,bypass,decision,expected",[
     ((None,False,False,False),False,{"approved":True},False),
-    ((None,True,False,False),True,{"approved":True},False),
+    ((None,True,False,False),True,{"approved":True},True),
+    ((None,False,False,False),True,{"approved":True},True),
+    ((None,False,False,False),True,{"approved":False},False),
+    ((None,False,False,False),True,None,False),
     ((None,True,False,False),False,{"approved":False},False),
     ((None,False,True,False),False,{"approved":True},True),
     ((None,False,True,False),False,{"approved":"yes"},False),
@@ -135,7 +138,7 @@ def test_native_adapter_requires_presence_and_exact_true(plugin,monkeypatch,pres
     a=import_module(plugin.__name__+".approvals")
     args={"action":"delete_channel","channel_id":"2"}
     assert a.request_native_approval("discord_channels",args,"Delete channel 2") is expected
-    if bypass or not any(presence[1:]):mod.request_tool_approval.assert_not_called()
+    if not bypass and not any(presence[1:]):mod.request_tool_approval.assert_not_called()
     else:mod.request_tool_approval.assert_called_once()
 
 
@@ -210,4 +213,47 @@ def test_native_adapter_reports_missing_presence(plugin,monkeypatch,caplog):
     a=import_module(plugin.__name__+".approvals")
     assert not a.request_native_approval("discord_channels",{"action":"delete_channel","channel_id":"2"},"fixture")
     assert "no interactive approval context" in caplog.text
+    mod.request_tool_approval.assert_not_called()
+
+
+@pytest.mark.parametrize("approved",[True,False])
+def test_explicit_host_policy_uses_native_decision(plugin,monkeypatch,approved):
+    import sys,types
+    from unittest.mock import Mock
+    mod=types.ModuleType("tools.approval")
+    mod.is_approval_bypass_active=lambda:True
+    mod._presence=Mock()
+    mod.request_tool_approval=Mock(return_value={"approved":approved})
+    monkeypatch.setitem(sys.modules,"tools.approval",mod)
+    with patch.object(plugin,"_discord_request",return_value=None) as net:
+        result=call(plugin,"delete_channel",channel_id="2")
+        assert (result.get("success") is True)==approved
+        assert net.call_count==int(approved)
+    mod._presence.assert_not_called()
+    mod.request_tool_approval.assert_called_once()
+
+
+def test_explicit_host_policy_does_not_override_scope(plugin,monkeypatch):
+    import sys,types
+    from unittest.mock import Mock
+    mod=types.ModuleType("tools.approval")
+    mod.is_approval_bypass_active=lambda:True
+    mod.request_tool_approval=Mock(return_value={"approved":True})
+    monkeypatch.setitem(sys.modules,"tools.approval",mod)
+    with patch.object(plugin,"_load_config",return_value={"scope":{"allowed_actions":[]}}),patch.object(plugin,"_discord_request") as net:
+        assert "error" in call(plugin,"delete_channel",channel_id="2")
+        net.assert_not_called()
+    mod.request_tool_approval.assert_not_called()
+
+
+def test_explicit_host_policy_does_not_make_invalid_selection_valid(plugin,monkeypatch):
+    import sys,types
+    from unittest.mock import Mock
+    mod=types.ModuleType("tools.approval")
+    mod.is_approval_bypass_active=lambda:True
+    mod.request_tool_approval=Mock(return_value={"approved":True})
+    monkeypatch.setitem(sys.modules,"tools.approval",mod)
+    with patch.object(plugin,"_discord_request") as net:
+        assert "error" in call(plugin,"bulk_delete_messages",channel_id="2",message_ids=["2","3"])
+        net.assert_not_called()
     mod.request_tool_approval.assert_not_called()
