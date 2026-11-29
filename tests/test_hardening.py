@@ -361,3 +361,11 @@ def test_round_20_bad_reason(plugin,reason):
         assert "reason" in call(plugin,"assign_role",roles=True,guild_id="1",role_id="2",user_id="3",reason=reason)["error"]
         req.assert_not_called()
 
+
+
+
+@pytest.mark.parametrize("name,bit",[("manage_nicknames",27),("manage_threads",34),("create_public_threads",35),("create_private_threads",36),("moderate_members",40),("pin_messages",51),("bypass_slowmode",52)])
+def test_round_21_documented_permission_bits(plugin,name,bit):
+    result=call(plugin,"update_role",roles=True,guild_id="1",role_id="2",permissions=[name],dry_run=True)
+    assert result["body"]["permissions"]==str(1<<bit)
+

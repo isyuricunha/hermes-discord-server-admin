@@ -101,7 +101,7 @@ bitfields: `create_instant_invite`, `kick_members`, `ban_members`,
 `embed_links`, `attach_files`, `read_message_history`,
 `mention_everyone`, `use_external_emojis`, `connect`, `speak`,
 `mute_members`, `deafen_members`, `move_members`, `manage_roles`,
-`manage_webhooks`, `send_messages_in_threads`. A raw integer bitfield
+`manage_webhooks`, `change_nickname`, `manage_nicknames`, `manage_guild_expressions`, `use_application_commands`, `request_to_speak`, `manage_events`, `manage_threads`, `create_public_threads`, `create_private_threads`, `use_external_stickers`, `send_messages_in_threads`, `moderate_members`, `create_guild_expressions`, `create_events`, `send_voice_messages`, `send_polls`, `pin_messages`, `bypass_slowmode`. A raw integer bitfield
 is also accepted (`raw_permissions`, `raw_allow`, `raw_deny`) for
 anything not in that list; logged distinctly so it's easy to spot in
 a review.
