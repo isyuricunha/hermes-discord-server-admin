@@ -1348,7 +1348,7 @@ _CHANNELS_SCHEMA = {
         "delete_message(channel_id, message_id), "
         "list_messages(channel_id, limit?, before?, after?, around?) [read channel history, including author IDs]. "
         "For member_info use the actual guild and user snowflake IDs; do not guess or retry Unknown Member unchanged. "
-        "Every mutating action accepts dry_run:true to preview without executing. Operator scope may deny actions or resources; a preview is not authorization."
+        "Every mutating action accepts dry_run:true to preview without executing. Operator scope may deny actions or resources; a preview is not authorization. For complex administration or uncertain writes, load the skill discord-server-admin:administering-discord if available."
     ),
     "parameters": {
         "type": "object",
@@ -1433,7 +1433,7 @@ _ROLES_MEMBERS_SCHEMA = {
         "timeout_minutes), kick_member(guild_id, user_id) [requires config opt-in], "
         "ban_member(guild_id, user_id) [requires config opt-in]. "
         "For member_info use the actual guild and user snowflake IDs; do not guess or retry Unknown Member unchanged. "
-        "Every mutating action accepts dry_run:true to preview without executing. Operator scope may deny actions or resources; a preview is not authorization."
+        "Every mutating action accepts dry_run:true to preview without executing. Operator scope may deny actions or resources; a preview is not authorization. For complex administration or uncertain writes, load the skill discord-server-admin:administering-discord if available."
     ),
     "parameters": {
         "type": "object",
@@ -1503,3 +1503,10 @@ def register(ctx: Any) -> None:
         emoji="🎭",
         description="Discord roles and member management",
     )
+    register_skill = getattr(ctx, "register_skill", None)
+    if callable(register_skill):
+        register_skill(
+            "administering-discord",
+            Path(__file__).parent / "skills" / "administering-discord" / "SKILL.md",
+            "Administer Discord servers, roles, channels, messages, threads and moderation efficiently.",
+        )

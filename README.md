@@ -76,6 +76,12 @@ The bot must read the parent channel first. Forum and media posts require starte
 
 The [tool reference](docs/reference.md) lists the actions, arguments, permissions, and limits for both tools.
 
+### Bundled administration skill
+
+On Hermes versions supporting plugin skills, the plugin automatically registers `discord-server-admin:administering-discord`. The agent can load it when relevant or explicitly through `skill_view`. It provides tool selection, routine execution, targeted diagnostics, and guidance for partial or uncertain operations. No separate skill installation or global prompt changes are needed.
+
+See [the skill](skills/administering-discord/SKILL.md) and its [workflow reference](skills/administering-discord/references/workflows.md).
+
 ## Configuration
 
 The plugin reads the existing bot token from the environment. Never include tokens in tool arguments, chat messages, or bug reports.

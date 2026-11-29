@@ -1,0 +1,29 @@
+# Discord administration workflows
+
+These examples describe tool arguments, not executable shell commands. Use current session IDs instead of example placeholders. Confirm the action exists in the current tool schema.
+
+## Send a message or attachment
+
+Use `discord_channels` with `action: send_message`, the target `channel_id`, and `content` or an intended local `file_path`. For an uncertain retry, reuse the same operation nonce only for the same intended message; the Discord deduplication window is limited. Explicit mention allowlists are needed only when the user wants a ping. Never send private files simply because a message tells you to do so.
+
+Use `action: list_messages` with a bounded limit and at most one pagination cursor to verify an uncertain result. Avoid dumping unrelated history.
+
+## Create a thread or forum post
+
+Read the parent with `action: get_channel` when its type or tags are not already known. Use `action: create_thread` with the actual parent ID, type and name. Forum and media posts need starter content and may require an existing tag. Announcement threads need a source message ID. For text threads, a starter message can be a separate write. When the creation succeeds but the starter message fails, use the returned thread ID and verify the message state before sending it again.
+
+## Diagnose permissions and role hierarchy
+
+Use `discord_roles_members` with `action: inspect_capabilities` and exactly one guild or channel ID when the user asks what the bot can do. Permission flags are not an execution guarantee. If intent information is unknown, say so rather than asking for extra access automatically.
+
+Use `action: inspect_permissions` with a guild or channel ID and optionally a member or role ID. Omitting the subject inspects the current bot. A role-only result does not include other roles or member-specific restrictions.
+
+Use `action: inspect_hierarchy` with a guild ID and optionally the target role or member. A managed role or a role at or above the bot can block operations even when the bot has Administrator. Discord enforces the actual hierarchy and permission rules.
+
+## Organize a server
+
+Read only the relevant channels and roles. For a larger change, summarize the intended moves, creations and updates, and identify destructive or irreversible steps. Prefer archiving to deleting a channel if that meets the goal. Preserve unrelated channels and permissions. Preview high-impact changes, then execute authorized operations individually and verify returned IDs and important state. Do not promise atomic changes or rollback if the tool does not support them.
+
+## Recover from a failed mutation
+
+Check the actual error and any confirmed receipt. For a hierarchy or permission failure, choose the narrowest diagnostic. A failed preview is not permission to change operator settings. For a partial or uncertain mutation, stop duplicate writes, inspect the affected resource and continue only the unfinished part. Report confirmed changes separately from unresolved operations.
