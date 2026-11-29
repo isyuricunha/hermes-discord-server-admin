@@ -397,3 +397,24 @@ def test_round_23_invalid_nonce(plugin,nonce):
         assert "nonce" in call(plugin,"send_message",channel_id="1",content="hello",nonce=nonce)["error"]
         req.assert_not_called()
 
+
+
+
+@pytest.mark.parametrize("response",[None,{},{"id":None},{"id":"bad"},{"id":"2","channel_id":"3"}])
+def test_round_24_invalid_send_receipt(plugin,response):
+    with patch.object(plugin,"_discord_request",return_value=response):
+        result=call(plugin,"send_message",channel_id="1",content="hello")
+        assert result["retry_safe"] is False
+        assert "success" not in result
+
+def test_round_24_mismatched_edit_receipt(plugin):
+    with patch.object(plugin,"_discord_request",return_value={"id":"3","channel_id":"1"}):
+        result=call(plugin,"edit_message",channel_id="1",message_id="2",content="hello")
+        assert result["retry_safe"] is False
+
+def test_round_24_ambiguous_send_timeout(plugin):
+    with patch.object(plugin,"_discord_request",side_effect=TimeoutError("fixture-timeout")) as req:
+        result=call(plugin,"send_message",channel_id="1",content="hello")
+        assert result["retry_safe"] is False
+        req.assert_called_once()
+

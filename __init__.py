@@ -662,6 +662,18 @@ def _validate_positions(positions: Any) -> None:
         seen.add(entry["id"])
 
 
+def _message_receipt(msg: Any, channel_id: str, expected_id: str | None = None) -> str:
+    if (
+        not isinstance(msg, dict)
+        or not _is_snowflake(msg.get("id"))
+        or ("channel_id" in msg and msg["channel_id"] != channel_id)
+        or (expected_id is not None and msg["id"] != expected_id)
+    ):
+        return tool_error("Discord did not confirm the expected message. Read the channel before retrying.",
+                          retry_safe=False)
+    return tool_result(success=True, message_id=msg["id"], channel_id=channel_id)
+
+
 def _channels_handler(args: Dict[str, Any], **_kw: Any) -> str:
     if not isinstance(args, dict):
         return tool_error("Arguments must be an object.")
@@ -872,11 +884,22 @@ def _channels_handler(args: Dict[str, Any], **_kw: Any) -> str:
                 allowed_mentions["replied_user"] = False
             if args.get("dry_run"):
                 return tool_result(dry_run=True, method="POST", path=f"/channels/{args['channel_id']}/messages", body=body, file_path=file_path)
-            if file_path:
-                msg = _discord_upload_file("POST", f"/channels/{args['channel_id']}/messages", token, body, file_path)
-            else:
-                msg = _discord_request("POST", f"/channels/{args['channel_id']}/messages", token, body)
-            return tool_result(success=True, message_id=msg.get("id"), channel_id=args["channel_id"])
+            try:
+                if file_path:
+                    msg = _discord_upload_file("POST", f"/channels/{args['channel_id']}/messages", token, body, file_path)
+                else:
+                    msg = _discord_request("POST", f"/channels/{args['channel_id']}/messages", token, body)
+            except (FileNotFoundError, InputValidationError):
+                raise
+            except (OSError, HTTPException, json.JSONDecodeError, UnicodeError):
+                return tool_error("Discord did not confirm message creation. Read the channel before retrying.",
+                                  retry_safe=False)
+            except DiscordAPIError as exc:
+                if exc.status >= 500:
+                    return tool_error("Discord did not confirm message creation. Read the channel before retrying.",
+                                      retry_safe=False, http_status=exc.status)
+                raise
+            return _message_receipt(msg, args["channel_id"])
 
         if action == "edit_message":
             content = args.get("content") or ""
@@ -889,7 +912,7 @@ def _channels_handler(args: Dict[str, Any], **_kw: Any) -> str:
             if args.get("dry_run"):
                 return tool_result(dry_run=True, method="PATCH", path=path, body=body)
             msg = _discord_request("PATCH", path, token, body)
-            return tool_result(success=True, message_id=msg.get("id"), channel_id=args["channel_id"])
+            return _message_receipt(msg, args["channel_id"], args["message_id"])
 
         if action == "delete_message":
             path = f"/channels/{args['channel_id']}/messages/{args['message_id']}"

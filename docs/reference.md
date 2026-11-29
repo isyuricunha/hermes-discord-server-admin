@@ -61,7 +61,7 @@ Role creation, updates, deletion, reordering, assignment and removal, plus membe
 
 ## Retrying messages
 
-Use an optional `nonce` (a unique string of up to 25 characters) when retrying an uncertain message creation. The plugin sends `enforce_nonce: true`, so Discord can return the existing message instead of creating a duplicate within its deduplication window. Reuse a nonce only for the same intended message. It is not a permanent idempotency guarantee.
+Use an optional `nonce` (a unique string of up to 25 characters) when retrying an uncertain message creation. The plugin sends `enforce_nonce: true`, so Discord can return the existing message instead of creating a duplicate within its deduplication window. Reuse a nonce only for the same intended message. It is not a permanent idempotency guarantee. If message creation returns `retry_safe: false`, inspect the channel before retrying. An unconfirmed response must not be treated as a successful write.
 
 ## Create a thread
 
