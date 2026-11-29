@@ -145,3 +145,17 @@ def test_round_08_invalid_fields(plugin,action,roles,options):
         assert next(iter(options)) in result["error"]
         request.assert_not_called()
 
+
+
+
+@pytest.mark.parametrize("roles,action",[(False,"reorder_channels"),(True,"reorder_roles")])
+@pytest.mark.parametrize("positions",[
+    [{"id":"1","position":0},{"id":"1","position":1}],[{"id":"a","position":0}],
+    [{"id":"1","position":-1}],[{"id":"1","position":True}],
+    [{"id":"1"}],[None],[{"id":"1","position":1,"unexpected":True}],
+])
+def test_round_09_positions(plugin,roles,action,positions):
+    with patch.object(plugin,"_discord_request") as request:
+        assert "error" in call(plugin,action,roles=roles,guild_id="1",positions=positions,dry_run=True)
+        request.assert_not_called()
+

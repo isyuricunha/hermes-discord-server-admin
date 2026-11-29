@@ -567,6 +567,17 @@ def _validate_common_fields(args: dict[str, Any]) -> None:
         raise ValueError("default_auto_archive_duration must be 60, 1440, 4320 or 10080.")
 
 
+def _validate_positions(positions: Any) -> None:
+    seen = set()
+    for entry in positions:
+        if (not isinstance(entry, dict) or set(entry) != {"id", "position"}
+                or not _is_snowflake(entry.get("id"))
+                or type(entry.get("position")) is not int or entry["position"] < 0
+                or entry["id"] in seen):
+            raise ValueError("positions requires distinct snowflake IDs and non-negative integer positions.")
+        seen.add(entry["id"])
+
+
 def _channels_handler(args: Dict[str, Any], **_kw: Any) -> str:
     action = str(args.get("action") or "").strip()
     token = _get_bot_token()
@@ -657,6 +668,7 @@ def _channels_handler(args: Dict[str, Any], **_kw: Any) -> str:
             positions = args.get("positions")
             if not isinstance(positions, list) or not positions:
                 return tool_error("reorder_channels needs 'positions': [{id, position}, ...]")
+            _validate_positions(positions)
             body = positions
             if args.get("dry_run"):
                 return tool_result(dry_run=True, method="PATCH", path=f"/guilds/{args['guild_id']}/channels", body=body)
@@ -850,6 +862,7 @@ def _roles_members_handler(args: Dict[str, Any], **_kw: Any) -> str:
             positions = args.get("positions")
             if not isinstance(positions, list) or not positions:
                 return tool_error("reorder_roles needs 'positions': [{id, position}, ...]")
+            _validate_positions(positions)
             if args.get("dry_run"):
                 return tool_result(dry_run=True, method="PATCH", path=f"/guilds/{args['guild_id']}/roles", body=positions)
             _discord_request("PATCH", f"/guilds/{args['guild_id']}/roles", token, positions)
