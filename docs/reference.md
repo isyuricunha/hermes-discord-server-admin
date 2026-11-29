@@ -28,7 +28,7 @@ Both tools accept an `action` and the arguments for that action. All Discord IDs
 | `create_thread(channel_id, name, type, content?, message_id?, applied_tags?)` | Start a public thread or a forum/media post. See [Create a thread](#create-a-thread) for fields and permissions. |
 | `edit_message(channel_id, message_id, content)` | Edit this bot's own prior message |
 | `delete_message(channel_id, message_id)` | Delete a message |
-| `list_messages(channel_id, limit?)` | Read recent channel history (default 20); useful before replying |
+| `list_messages(channel_id, limit?, before?, after?, around?)` | Read channel history (1-100 messages, default 20). Use at most one of before, after or around for pagination. |
 
 ### `discord_roles_members`
 

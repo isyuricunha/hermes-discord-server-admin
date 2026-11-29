@@ -168,3 +168,17 @@ def test_round_10_invalid_colors(plugin,color):
         assert "color" in call(plugin,"create_role",roles=True,guild_id="1",name="helper",color=color)["error"]
         request.assert_not_called()
 
+
+
+
+@pytest.mark.parametrize("cursor",["before","after","around"])
+def test_round_11_message_cursor(plugin,cursor):
+    with patch.object(plugin,"_discord_request",return_value=[]) as request:
+        assert call(plugin,"list_messages",channel_id="1",limit=10,**{cursor:"2"})["success"]
+        assert request.call_args.args[1]==f"/channels/1/messages?limit=10&{cursor}=2"
+
+def test_round_11_mutually_exclusive_cursors(plugin):
+    with patch.object(plugin,"_discord_request") as request:
+        assert "error" in call(plugin,"list_messages",channel_id="1",before="2",after="3")
+        request.assert_not_called()
+

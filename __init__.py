@@ -528,7 +528,7 @@ def _create_thread(args: dict[str, Any], token: str) -> str:
 def _validate_target_ids(args: dict[str, Any]) -> None:
     for key in ("guild_id", "channel_id", "role_id", "user_id", "target_id",
                 "webhook_id", "message_id", "reply_to_message_id", "category_id",
-                "archive_category_id"):
+                "archive_category_id", "before", "after", "around"):
         if key in args and not (key == "category_id" and args[key] is None) and not _is_snowflake(args[key]):
             raise ValueError(f"{key} must be a Discord snowflake string.")
     if "invite_code" in args and (
@@ -802,7 +802,11 @@ def _channels_handler(args: Dict[str, Any], **_kw: Any) -> str:
 
         if action == "list_messages":
             limit = int(args.get("limit") or 20)
-            msgs = _discord_request("GET", f"/channels/{args['channel_id']}/messages?limit={limit}", token)
+            cursors = {key: args[key] for key in ("before", "after", "around") if key in args}
+            if len(cursors) > 1:
+                return tool_error("before, after and around are mutually exclusive.")
+            query = urllib.parse.urlencode({"limit": limit, **cursors})
+            msgs = _discord_request("GET", f"/channels/{args['channel_id']}/messages?{query}", token)
             return tool_result(success=True, messages=[
                 {
                     "id": m.get("id"),
@@ -1123,7 +1127,10 @@ _CHANNELS_SCHEMA = {
             "mention_user_ids": {"type": "array", "items": {"type": "string"}, "description": "User IDs allowed to be pinged by this send_message call"},
             "mention_role_ids": {"type": "array", "items": {"type": "string"}, "description": "Role IDs allowed to be pinged by this send_message call"},
             "reply_to_message_id": {"type": "string"},
-            "limit": {"type": "integer", "description": "list_messages: how many recent messages to fetch, default 20"},
+            "limit": {"type": "integer", "minimum": 1, "maximum": 100, "description": "list_messages: how many recent messages to fetch, default 20"},
+            "before": {"type": "string", "description": "list_messages: retrieve messages before this message ID"},
+            "after": {"type": "string", "description": "list_messages: retrieve messages after this message ID"},
+            "around": {"type": "string", "description": "list_messages: retrieve messages around this message ID"},
             "dry_run": {"type": "boolean"},
         },
         "required": ["action"],
