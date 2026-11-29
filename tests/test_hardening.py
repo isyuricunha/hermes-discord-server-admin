@@ -267,3 +267,34 @@ def test_round_15_upload_retry(plugin,tmp_path):
         assert net.call_count==2
         assert net.call_args_list[0].args[0].data==net.call_args_list[1].args[0].data
 
+
+
+
+def test_round_16_filename_control_characters(plugin,tmp_path):
+    file=tmp_path/"bad\r\nheader.txt"
+    file.write_bytes(b"hello")
+    with patch.object(plugin.urllib.request,"urlopen") as net:
+        with pytest.raises(ValueError,match="filename"):
+            plugin._discord_upload_file("POST","/channels/1/messages","fixture-token",{},str(file))
+        net.assert_not_called()
+
+def test_round_16_quote_in_filename(plugin,tmp_path):
+    file=tmp_path/'report"draft.txt'
+    file.write_bytes(b"hello")
+    with patch.object(plugin.urllib.request,"urlopen",return_value=Response(b'{"id":"2"}')) as net:
+        plugin._discord_upload_file("POST","/channels/1/messages","fixture-token",{},str(file))
+        assert b'filename="report\\"draft.txt"' in net.call_args.args[0].data
+
+def test_round_16_bounded_read_even_if_metadata_changes(plugin,tmp_path,monkeypatch):
+    file=tmp_path/"growing.txt"
+    file.write_bytes(b"x"*11)
+    monkeypatch.setattr(plugin,"_MAX_UPLOAD_BYTES",10)
+    original=plugin.os.fstat
+    def old_metadata(fd):
+        from types import SimpleNamespace
+        return SimpleNamespace(st_mode=original(fd).st_mode,st_size=1)
+    with patch.object(plugin.os,"fstat",side_effect=old_metadata), patch.object(plugin.os.path,"getsize",return_value=1), patch.object(plugin.urllib.request,"urlopen") as net:
+        with pytest.raises(ValueError,match="exceeds"):
+            plugin._discord_upload_file("POST","/channels/1/messages","fixture-token",{},str(file))
+        net.assert_not_called()
+

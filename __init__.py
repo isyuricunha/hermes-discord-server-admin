@@ -48,6 +48,7 @@ import json
 import logging
 import math
 import re
+import stat
 import os
 import time
 import urllib.error
@@ -233,15 +234,21 @@ def _discord_upload_file(
 ) -> Any:
     """multipart/form-data upload — Discord requires this specific shape for attachments,
     a plain JSON body (as used everywhere else in this plugin) cannot carry file bytes."""
-    if not os.path.isfile(file_path):
-        raise FileNotFoundError(f"No such file: {file_path}")
-    size = os.path.getsize(file_path)
-    if size > _MAX_UPLOAD_BYTES:
-        raise ValueError(f"File is {size} bytes, exceeds the {_MAX_UPLOAD_BYTES}-byte upload cap.")
-    with open(file_path, "rb") as fh:
-        file_bytes = fh.read()
-
     filename = os.path.basename(file_path)
+    if not filename or any(ord(char) < 32 or ord(char) == 127 for char in filename):
+        raise ValueError("Attachment filename contains invalid control characters.")
+    flags = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0)
+    fd = os.open(file_path, flags)
+    with os.fdopen(fd, "rb") as fh:
+        metadata = os.fstat(fh.fileno())
+        if not stat.S_ISREG(metadata.st_mode):
+            raise ValueError("Attachment must be a regular file.")
+        if metadata.st_size > _MAX_UPLOAD_BYTES:
+            raise ValueError(f"File is {metadata.st_size} bytes, exceeds the {_MAX_UPLOAD_BYTES}-byte upload cap.")
+        file_bytes = fh.read(_MAX_UPLOAD_BYTES + 1)
+        if len(file_bytes) > _MAX_UPLOAD_BYTES:
+            raise ValueError(f"File exceeds the {_MAX_UPLOAD_BYTES}-byte upload cap.")
+    header_filename = filename.replace(chr(92), chr(92) * 2).replace('"', chr(92) + '"')
     import mimetypes
     import uuid
     content_type = mimetypes.guess_type(filename)[0] or "application/octet-stream"
@@ -256,7 +263,7 @@ def _discord_upload_file(
         ).encode("utf-8"),
         (
             f"--{boundary}\r\n"
-            f'Content-Disposition: form-data; name="files[0]"; filename="{filename}"\r\n'
+            f'Content-Disposition: form-data; name="files[0]"; filename="{header_filename}"\r\n'
             f"Content-Type: {content_type}\r\n\r\n"
         ).encode("utf-8")
         + file_bytes
