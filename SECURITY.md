@@ -35,7 +35,7 @@ prompt-injection surface). This plugin defends against:
 
 Operators can restrict the two plugin tools using action, guild and channel allowlists. Discord resource ownership is checked before scoped operations, including indirect webhook and invite targets. A malformed scope or a raised configuration-loading error denies the request. Offline previews never substitute for verification at execution time.
 
-Channel-level scopes deliberately deny guild-wide operations, category mutations, channel deletion, permission-overwrite mutations, channel reordering, thread creation, and parent-wide archive listings, since these can affect other resources. See [the scope policy](docs/scope.md) for the exact contract.
+Channel-level scopes deliberately deny guild-wide operations, category mutations, channel deletion, permission-overwrite mutations, channel reordering, thread creation, parent-wide archive listings, and forum settings and tag mutations, since these can affect other resources. See [the scope policy](docs/scope.md) for the exact contract.
 
 This is a plugin-level restriction, not a global Discord or Hermes sandbox. Native tools, other plugins, direct API clients and previously issued credentials are outside its enforcement boundary. Configure those separately. Resource ownership is verified before execution, not atomically with the Discord mutation; concurrent changes in Discord can affect the result.
 

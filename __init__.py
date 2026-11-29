@@ -59,6 +59,7 @@ from .scope import ACTIONS as SCOPED_ACTIONS, READ_ACTIONS, Scope, ScopeError, i
 from .hierarchy import Hierarchy, HierarchyError, HierarchyBlocked, PREFLIGHT_ACTIONS
 from .capabilities import discover, CapabilityError
 from .thread_management import ACTIONS as THREAD_ACTIONS, execute as manage_thread, ThreadError
+from .forums import ACTIONS as FORUM_ACTIONS, execute as manage_forum, ForumError, ForumWriteUnconfirmed
 
 logger = logging.getLogger(__name__)
 _rate_limits = RateLimits(clock=time.monotonic)
@@ -490,6 +491,10 @@ def _get_channel(args: dict[str, Any], token: str) -> str:
     if summary["type"] in ("forum", "media"):
         summary["available_tags"] = _available_thread_tags(channel)
         summary["requires_tag"] = _requires_thread_tag(channel)
+        for field in ("default_sort_order", "default_forum_layout", "default_reaction_emoji",
+                      "default_thread_rate_limit_per_user"):
+            if field in channel:
+                summary[field] = channel[field]
     return tool_result(success=True, channel=summary)
 
 
@@ -750,6 +755,29 @@ def _channels_impl(args: Dict[str, Any], **_kw: Any) -> str:
 
         if action == "create_thread":
             return _create_thread(args, token)
+
+        if action in FORUM_ACTIONS:
+            def forum_request(verb, route, *body):
+                try:
+                    return _discord_request(verb, route, token, *body)
+                except DiscordAPIError as exc:
+                    if verb == "PATCH" and exc.status >= 500:
+                        raise ForumWriteUnconfirmed(exc.status) from exc
+                    raise
+                except (OSError, HTTPException, ValueError) as exc:
+                    if verb == "PATCH":
+                        raise ForumWriteUnconfirmed() from exc
+                    raise
+
+            try:
+                with _rate_limits.lock:
+                    return tool_result(**manage_forum(action, args, forum_request))
+            except ForumWriteUnconfirmed as exc:
+                details = {"http_status": exc.status} if exc.status is not None else {}
+                return tool_error("Discord did not confirm the requested forum change. Inspect current state before retrying.",
+                                  retry_safe=False, **details)
+            except ForumError as exc:
+                return tool_error(str(exc))
 
         if action in THREAD_ACTIONS:
             try:
@@ -1350,6 +1378,10 @@ _CHANNELS_SCHEMA = {
         "set_channel_permission(channel_id, target_id, target_type, allow, deny), "
         "remove_channel_permission(channel_id, target_id), list_channel_permissions(channel_id), "
         "create_webhook(channel_id, name), list_webhooks(channel_id), delete_webhook(webhook_id), "
+        "list_forum_tags(channel_id), create_forum_tag(channel_id, tag_name, moderated?, emoji_id?, emoji_name?), "
+        "update_forum_tag(channel_id, tag_id, tag_name?, moderated?, emoji_id?, emoji_name?), delete_forum_tag(channel_id, tag_id), "
+        "update_forum(channel_id, requires_tag?, default_sort_order?, default_forum_layout?, default_reaction_emoji?, default_thread_rate_limit_per_user?), "
+        "set_post_tags(channel_id, applied_tags) [replace tags on an existing forum/media post; use its thread ID], "
         "list_active_threads(guild_id), list_archived_threads(channel_id, archive_mode?, archive_before? or before?, limit?), "
         "update_thread(channel_id, name?, archived?, locked?, invitable?, auto_archive_duration?, slowmode_seconds?), "
         "list_thread_members(channel_id, after?, limit?), join_thread(channel_id), leave_thread(channel_id), "
@@ -1385,6 +1417,7 @@ _CHANNELS_SCHEMA = {
                     "create_thread", "send_message", "edit_message", "delete_message", "list_messages",
                     "list_active_threads", "list_archived_threads", "update_thread", "list_thread_members",
                     "join_thread", "leave_thread", "add_thread_member", "remove_thread_member",
+                    "list_forum_tags", "create_forum_tag", "update_forum_tag", "delete_forum_tag", "update_forum", "set_post_tags",
                 ],
             },
             "guild_id": {"type": "string"},
@@ -1400,6 +1433,16 @@ _CHANNELS_SCHEMA = {
             "user_limit": {"type": "integer", "description": "Voice channel max occupants, 0 = unlimited"},
             "default_auto_archive_duration": {"type": "integer", "enum": [60, 1440, 4320, 10080]},
             "auto_archive_duration": {"type": "integer", "enum": [60, 1440, 4320, 10080], "description": "create_thread: inactivity minutes before auto-archive"},
+            "tag_id": {"type": "string"},
+            "tag_name": {"type": "string", "maxLength": 20},
+            "moderated": {"type": "boolean"},
+            "emoji_id": {"type": ["string", "null"]},
+            "emoji_name": {"type": ["string", "null"]},
+            "requires_tag": {"type": "boolean"},
+            "default_sort_order": {"type": ["integer", "null"], "enum": [0, 1, None]},
+            "default_forum_layout": {"type": "integer", "enum": [0, 1, 2]},
+            "default_thread_rate_limit_per_user": {"type": "integer", "minimum": 0, "maximum": 21600},
+            "default_reaction_emoji": {"type": ["object", "null"], "properties": {"emoji_id": {"type": ["string", "null"]}, "emoji_name": {"type": ["string", "null"]}}, "additionalProperties": False},
             "archive_mode": {"type": "string", "enum": ["public", "private", "joined_private"]},
             "archive_before": {"type": "string", "description": "ISO 8601 timestamp with timezone for public/private archives"},
             "archived": {"type": "boolean", "description": "update_thread: false reopens a thread"},

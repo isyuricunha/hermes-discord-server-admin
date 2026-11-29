@@ -16,6 +16,10 @@ Read the parent with `action: get_channel` when its type or tags are not already
 
 Use `action: list_active_threads` with a guild ID, or `action: list_archived_threads` with a parent channel ID. Preserve the archive mode and cursor type when paging. Use `action: update_thread` with the actual thread ID for renaming, archiving, reopening, locking or configuring slowmode. Reopen explicitly if the thread is archived. Use `action: list_thread_members` for membership and the join/leave/add/remove actions only as requested. Do not reopen or add users implicitly. Read back state after an uncertain update.
 
+## Organize a forum
+
+Use `action: list_forum_tags` or `get_channel` to inspect available tags and current settings. Use `action: create_forum_tag`, `action: update_forum_tag` or `action: delete_forum_tag` for targeted parent tag changes. Removing a tag can affect existing posts, so avoid deleting tags when a rename suffices. Use `action: update_forum` for defaults and tag requirements. Use `action: set_post_tags` with the post ID and the complete desired tag set; preserve existing tags unless asked to remove them. Do not silently reopen archived posts. Inspect the forum or post before retrying an unconfirmed update.
+
 ## Diagnose permissions and role hierarchy
 
 Use `discord_roles_members` with `action: inspect_capabilities` and exactly one guild or channel ID when the user asks what the bot can do. Permission flags are not an execution guarantee. If intent information is unknown, say so rather than asking for extra access automatically.

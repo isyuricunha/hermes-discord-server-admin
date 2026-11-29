@@ -7,7 +7,7 @@ READ_ACTIONS = frozenset({
     "list_channels", "list_categories", "get_channel", "list_channel_permissions",
     "list_webhooks", "list_messages", "list_roles", "member_info", "list_invites",
     "list_audit_log", "inspect_permissions", "inspect_hierarchy", "inspect_capabilities",
-    "list_active_threads", "list_archived_threads", "list_thread_members",
+    "list_active_threads", "list_archived_threads", "list_thread_members", "list_forum_tags",
 })
 CHANNEL_ACTIONS = frozenset({
     "get_channel", "list_channel_permissions", "update_channel", "archive_channel",
@@ -16,6 +16,7 @@ CHANNEL_ACTIONS = frozenset({
     "list_messages", "create_thread", "create_invite", "list_archived_threads",
     "update_thread", "list_thread_members", "join_thread", "leave_thread",
     "add_thread_member", "remove_thread_member",
+    "list_forum_tags", "create_forum_tag", "update_forum_tag", "delete_forum_tag", "update_forum", "set_post_tags",
 })
 GUILD_ACTIONS = frozenset({
     "list_channels", "list_categories", "create_category", "create_channel",
@@ -82,7 +83,7 @@ class Scope:
         if self.channels is not None and (
             guild_action or action in {
                 "create_thread", "delete_channel", "set_channel_permission", "remove_channel_permission",
-                "list_archived_threads"
+                "list_archived_threads", "create_forum_tag", "update_forum_tag", "delete_forum_tag", "update_forum", "set_post_tags"
             } or (action == "update_channel" and args.get("position") is not None)
         ):
             raise ScopeError("Administrative channel scope denies this wider operation.")

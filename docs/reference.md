@@ -37,6 +37,13 @@ Both tools accept an `action` and the arguments for that action. All Discord IDs
 | `join_thread(channel_id)`, `leave_thread(channel_id)` | Join or leave as the current bot. |
 | `add_thread_member(channel_id, user_id)`, `remove_thread_member(channel_id, user_id)` | Change another user's thread membership. |
 
+| `list_forum_tags(channel_id)` | Read available tags and the tag requirement. |
+| `create_forum_tag(channel_id, tag_name, moderated?, emoji_id?, emoji_name?)` | Append a new tag. |
+| `update_forum_tag(channel_id, tag_id, tag_name?, moderated?, emoji_id?, emoji_name?)` | Update one tag while retaining its ID. |
+| `delete_forum_tag(channel_id, tag_id)` | Remove an explicit tag from the parent forum. |
+| `update_forum(channel_id, requires_tag?, default_sort_order?, default_forum_layout?, default_reaction_emoji?, default_thread_rate_limit_per_user?)` | Configure forum/media defaults. |
+| `set_post_tags(channel_id, applied_tags)` | Replace the selected post's applied tags. |
+
 ### `discord_roles_members`
 
 | Action | Description |
@@ -121,6 +128,20 @@ Use `discord_channels` for thread lifecycle and membership. No extra plugin conf
 Mutations support offline dry runs. Execution verifies the target thread and update receipts. If an update is unconfirmed, inspect the thread using `get_channel` before retrying. A channel allowlist does not grant access to its child threads; guild-wide active listings and parent-wide archive listings require guild-level scope.
 
 See Discord's [channel API](https://docs.discord.com/developers/resources/channel) and [guild API](https://docs.discord.com/developers/resources/guild#list-active-guild-threads).
+
+## Manage forums and tags
+
+Use a forum/media parent ID for tag administration and settings. Use the actual post thread ID for `set_post_tags`. No additional plugin configuration is required. Discord enforces the bot's permissions, including restrictions on moderated tags.
+
+Tag creation, updates and deletion preserve unrelated tag IDs and settings by reading the current array before submitting the replacement. Discord permits up to 20 available tags, with names up to 20 characters. Supply a custom emoji ID or a Unicode emoji name, not both; explicit null values clear a tag emoji. Deleting an available tag can remove it from existing posts. The plugin rejects deleting the last tag while tags are required.
+
+`set_post_tags` replaces the complete set of applied tags with up to five distinct IDs from the parent forum. An empty list clears tags only when the forum does not require them. Reopen archived posts explicitly before changing tags.
+
+`update_forum` supports requiring tags, default sort order (0 latest activity, 1 creation date, null reset), forum layout (0 default, 1 list, 2 gallery; forum only), default reaction (emoji object or null), and default thread slowmode (0 to 21600 seconds). The tag requirement changes only its corresponding flag. Default thread slowmode affects newly created threads, not existing ones.
+
+Dry runs remain offline. Tag operations preview the requested change rather than guessing the full replacement array. The plugin serializes these read/modify/write sequences within its own process, but other clients or processes may change the forum concurrently. Discord does not provide a conditional update transaction here. Inspect current state before retrying an unconfirmed change.
+
+When a channel allowlist is configured, parent-wide forum mutations and post tag changes are denied conservatively. Use guild-level scope for those operations. See [Discord's channel API](https://docs.discord.com/developers/resources/channel#modify-channel).
 
 ## Inspect permissions
 
