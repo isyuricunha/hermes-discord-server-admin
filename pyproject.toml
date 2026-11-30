@@ -1,6 +1,6 @@
 [project]
 name = "hermes-discord-server-admin"
-version = "1.8.0"
+version = "1.9.0"
 description = "Hermes-native Discord server administration — channels, categories, ordering, webhooks, roles (incl. color), RBAC permission overwrites, invites, audit log, and member management via the public register_tool plugin API."
 readme = "README.md"
 license = { file = "LICENSE" }

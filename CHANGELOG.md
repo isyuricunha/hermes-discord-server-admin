@@ -2,6 +2,14 @@
 
 <!-- version list -->
 
+## v1.9.0 (2026-11-30)
+
+### Features
+
+- **guilds**: Discover Discord servers without native tools
+  ([`b431ad7`](https://github.com/isyuricunha/hermes-discord-server-admin/commit/b431ad758c67ee6942957ecbe89997ad0b31fb36))
+
+
 ## v1.8.0 (2026-11-29)
 
 ### Documentation
