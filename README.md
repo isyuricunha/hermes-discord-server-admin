@@ -14,6 +14,7 @@ It adds two tools to Hermes through its public plugin API. Your existing Discord
 
 | Area | What you can do |
 | --- | --- |
+| Server discovery | List the bot’s servers without a guild ID; inspect server details and approximate counts. |
 | Channels and categories | List, create, rename, move, reorder, archive, and delete channels. |
 | Threads and forums | Create public threads and forum/media posts; manage thread state, membership, forum tags and post tags; configure forum layout, sorting and defaults. |
 | Messages | Read paginated history with author IDs, send, edit, delete, reply, compose rich embeds, send multiple local attachments, and mention selected users or roles. Message creation supports nonce deduplication. |
@@ -105,7 +106,7 @@ The plugin supports JSON snapshots and targeted structural definitions. Planning
 | Tool | Scope |
 | --- | --- |
 | `discord_channels` | Channels, categories, threads, messages, channel permissions, and webhooks. |
-| `discord_roles_members` | Roles, members, moderation, AutoMod, scheduled events, invites, audit logs, server reports, and structural plans. |
+| `discord_roles_members` | Server discovery, roles, members, moderation, AutoMod, scheduled events, invites, audit logs, server reports, and structural plans. |
 
 The [tool reference](docs/reference.md) lists the actions, arguments, permissions, and limits for both tools.
 
@@ -140,6 +141,10 @@ discord_server_admin:
 ```
 
 Create the directory before uploading. When the key is absent, existing attachment behavior is unchanged. An empty list disables all uploads. A configured path is resolved before use, including symbolic links; a file outside the allowed directories is rejected. Do not allow directories containing credentials or writable by untrusted processes. This is an attachment policy, not a filesystem sandbox.
+
+### Discover servers
+
+Ask the agent which servers the bot belongs to. Use `discord_roles_members` with `action: list_guilds` (no guild ID required), then `action: get_guild` with the selected guild ID. No native Discord toolset or extra permission enrollment is required. See the [discovery reference](docs/reference.md#discover-servers).
 
 ### Administrative scope
 

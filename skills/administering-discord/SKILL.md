@@ -10,13 +10,13 @@ Use the Discord tools already available in the session. The bot's existing Disco
 ## Choose the tool
 
 - Use `discord_channels` for channel/category organization, permission overwrites, webhooks, messages, reactions and threads/forum posts.
-- Use `discord_roles_members` for roles, members, invitations, audit logs, AutoMod, scheduled events, server reports, structural plans and capability diagnostics.
-- Use native Hermes Discord tools for capabilities they already provide, such as finding guilds or members and pinning messages. Respect restrictions on both toolsets; never switch tools to evade a denial.
+- Use `discord_roles_members` for server discovery, roles, members, invitations, audit logs, AutoMod, scheduled events, server reports, structural plans and capability diagnostics. Call `action: list_guilds` without a guild ID to discover servers, then `action: get_guild` for details when needed.
+- Use native Hermes Discord tools for capabilities they already provide, such as finding members and pinning messages, if enabled. Respect restrictions on both toolsets; never switch tools to evade a denial.
 - Inspect the actual tool schema for supported arguments. Do not guess endpoints, IDs, actions or response fields.
 
 ## Execute efficiently
 
-1. Resolve the target from trusted session context or the smallest relevant read. Prefer known IDs over repeated discovery. Never guess snowflakes or assume similarly named channels are identical.
+1. Resolve the target from trusted session context or the smallest relevant read. Prefer known IDs over repeated discovery. If the guild is unknown, use the plugin’s list_guilds action; respect complete:false and resolve ambiguous names before mutations. Never guess snowflakes or assume similarly named channels are identical.
 2. For a clear, authorized routine action, execute directly. A preview is useful when requested, for ambiguous changes, or for bulk and high-impact work. Avoid mandatory preflight chains for ordinary messages, role assignments or channel edits.
 3. Use `dry_run: true` for previews; an offline preview does not verify live authorization. Sensitive registered operations follow the native Hermes approval policy and may open the native approval prompt. Wait for the result. Use approval_outcome to distinguish denial, timeout, failed delivery or unavailable approval; do not attribute an undelivered or unanswered request to the user. Respect retry_safe: false and never change configuration or use another tool to circumvent a refusal.
 4. Verify important outcomes with returned IDs or targeted reads; report what succeeded, what failed, and any partial results.

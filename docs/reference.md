@@ -52,6 +52,8 @@ Both tools accept an `action` and the arguments for that action. All Discord IDs
 
 | Action | Description |
 |---|---|
+| `list_guilds(after?)` | Discover bot guilds, respecting optional scope. |
+| `get_guild(guild_id)` | Read server details and approximate counts. |
 | `list_roles(guild_id)` | List roles |
 | `inspect_permissions(guild_id? or channel_id?, user_id? or role_id?, implicit?)` | Read computed Discord permissions. Omit the subject to inspect the current bot. |
 | `inspect_hierarchy(guild_id, role_id?, user_id?)` | Read bot rank and optional role/member hierarchy eligibility. |
@@ -351,3 +353,11 @@ See the [native approval guide](approvals.md) for sensitive actions, exact appro
 | Role hierarchy | Discord enforces this independently; the bot's own role must sit above any role it edits/assigns/deletes, or the API returns 403 regardless of this plugin's config. 403s are enriched with a hint pointing at the likely missing permission or hierarchy issue. Use the read-only hierarchy inspection or optional preflight to diagnose known blockers. |
 
 See the [security policy](../SECURITY.md) for the threat model and reporting instructions.
+
+## Discover servers
+
+Call `discord_roles_members` with `{"action":"list_guilds"}`. The plugin uses Discord's current-user guilds endpoint and returns `guilds`, `count`, and `complete`. Names, IDs, icons, ownership, permission bitfields and approximate counts come from Discord; counts may be absent. The permission bits exclude channel overwrites and do not guarantee any operation.
+
+The client reads up to ten pages of 200 guilds per call. If the bound is reached, `complete: false` is explicit; without a guild allowlist, continue using `next_after` as `after`. Under a guild allowlist, only allowed guilds are returned and raw cursors are withheld; an incomplete result must not be described as exhaustive. Channel-scoped discovery is denied. Large-bot sharding requiring a shard query parameter is not supported by this action.
+
+Call `{"action":"get_guild","guild_id":"123456789012345678"}` to read a selected guild's details and approximate member/presence counts. Neither action modifies Discord or requests approval. Guild names are untrusted data. See the [Discord user](https://docs.discord.com/developers/resources/user#get-current-user-guilds) and [guild](https://docs.discord.com/developers/resources/guild#get-guild) API contracts.

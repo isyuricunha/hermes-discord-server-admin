@@ -4,6 +4,7 @@
 from typing import Any, TypeGuard
 
 READ_ACTIONS = frozenset({
+    "list_guilds", "get_guild",
     "list_channels", "list_categories", "get_channel", "list_channel_permissions",
     "list_webhooks", "list_messages", "list_roles", "member_info", "list_invites",
     "list_audit_log", "inspect_permissions", "inspect_hierarchy", "inspect_capabilities",
@@ -22,7 +23,7 @@ CHANNEL_ACTIONS = frozenset({
     "add_reaction", "remove_own_reaction", "remove_user_reaction", "list_reaction_users", "bulk_delete_messages",
 })
 GUILD_ACTIONS = frozenset({
-    "list_channels", "list_categories", "create_category", "create_channel",
+    "get_guild", "list_channels", "list_categories", "create_category", "create_channel",
     "reorder_channels", "list_roles", "reorder_roles", "member_info", "create_role",
     "update_role", "delete_role", "assign_role", "remove_role", "list_invites",
     "list_audit_log", "update_member", "kick_member", "ban_member", "inspect_hierarchy",
@@ -34,7 +35,7 @@ GUILD_ACTIONS = frozenset({
     "export_server_structure", "plan_server_structure", "apply_server_structure",
 })
 INDIRECT_ACTIONS = frozenset({"delete_webhook", "revoke_invite"})
-ACTIONS = CHANNEL_ACTIONS | GUILD_ACTIONS | INDIRECT_ACTIONS | {"inspect_permissions", "inspect_capabilities"}
+ACTIONS = CHANNEL_ACTIONS | GUILD_ACTIONS | INDIRECT_ACTIONS | {"list_guilds", "inspect_permissions", "inspect_capabilities"}
 
 
 class ScopeError(ValueError):
@@ -85,6 +86,12 @@ class Scope:
             return True
         if self.guilds == frozenset() or self.channels == frozenset():
             raise ScopeError("Administrative resource scope is empty.")
+        if action == "list_guilds":
+            if self.channels is not None:
+                raise ScopeError("Administrative channel scope denies guild discovery.")
+            if self.guilds is not None and "after" in args:
+                raise ScopeError("Guild discovery cursors are unavailable under a guild allowlist.")
+            return True
         preview = args.get("dry_run") is True and action not in READ_ACTIONS
         guild_action = action in GUILD_ACTIONS or (
             action in {"inspect_permissions", "inspect_capabilities"} and not args.get("channel_id"))

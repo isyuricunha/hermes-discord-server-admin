@@ -12,7 +12,7 @@ import sys
 import time
 
 ACTIONS = (
-    "list_roles", "inspect_permissions", "inspect_hierarchy", "inspect_capabilities",
+    "get_guild", "list_roles", "inspect_permissions", "inspect_hierarchy", "inspect_capabilities",
     "list_automod_rules", "list_scheduled_events", "list_bans",
     "audit_server_security", "analyze_server", "export_server_structure",
 )
@@ -41,7 +41,12 @@ def main():
         return original(method, path, *args, **kwargs)
 
     plugin._discord_request = readonly
-    passed = 0
+    discovery = json.loads(plugin._roles_members_handler({"action": "list_guilds"}))
+    ok = discovery.get("success") is True and discovery.get("complete") is True and any(
+        g.get("id") == args.guild_id for g in discovery.get("guilds", []))
+    print(json.dumps({"action": "list_guilds", "passed": ok, "count": discovery.get("count"),
+                      "complete": discovery.get("complete")}), flush=True)
+    passed = int(ok)
     for action in ACTIONS:
         start = time.monotonic()
         try:
@@ -55,8 +60,8 @@ def main():
         report["elapsed_ms"] = round((time.monotonic() - start) * 1000)
         print(json.dumps(report), flush=True)
         passed += int(ok)
-    print(json.dumps({"passed": passed, "total": len(ACTIONS)}))
-    return 0 if passed == len(ACTIONS) else 1
+    print(json.dumps({"passed": passed, "total": len(ACTIONS) + 1}))
+    return 0 if passed == len(ACTIONS) + 1 else 1
 
 
 if __name__ == "__main__":

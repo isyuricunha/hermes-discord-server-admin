@@ -41,6 +41,10 @@ When a channel allowlist is present, IDs are matched exactly. Listing guild-wide
 
 The guild/channel scope applies to reads and writes, including calls with a misleading `dry_run` value on read actions. Action allowlists also apply to previews.
 
+## Server discovery
+
+`list_guilds` needs no guild ID. If a guild allowlist is present, only matching servers are returned; excluded IDs and counts are never exposed. An empty resource allowlist denies discovery, as does any channel allowlist. Discovery respects the action allowlist. Under a guild allowlist, raw pagination cursors are not exposed or accepted. `get_guild` follows normal guild-wide scope rules.
+
 ## Offline previews
 
 Mutating actions still support offline `dry_run: true`. Static restrictions are checked immediately. A preview with unresolved ownership includes `scope_verified: false` and is not an authorization decision. The plugin performs the required checks at execution time.

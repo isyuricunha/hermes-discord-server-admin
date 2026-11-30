@@ -58,6 +58,7 @@ from .permissions import PERMISSION_BITS, decode_permissions
 from .scope import ACTIONS as SCOPED_ACTIONS, READ_ACTIONS, Scope, ScopeError, is_snowflake as _is_snowflake
 from .hierarchy import Hierarchy, HierarchyError, HierarchyBlocked, PREFLIGHT_ACTIONS
 from .capabilities import discover, CapabilityError
+from .guilds import list_guilds, get_guild, GuildError
 from .thread_management import ACTIONS as THREAD_ACTIONS, execute as manage_thread, ThreadError
 from .forums import ACTIONS as FORUM_ACTIONS, execute as manage_forum, ForumError, ForumWriteUnconfirmed
 from .embeds import validate_embeds, embed_schema, EmbedError
@@ -1494,6 +1495,17 @@ def _roles_members_impl(args: Dict[str, Any], *, approved_action=None, **_kw: An
             raise
 
     try:
+        if action in {"list_guilds", "get_guild"}:
+            try:
+                policy = Scope(_load_config())
+                read = lambda verb, route: _discord_request(verb, route, token)
+                policy.authorize(action, args, read)
+                if action == "list_guilds":
+                    return tool_result(**list_guilds(args, read, policy.guilds))
+                return tool_result(**get_guild(args, read))
+            except (GuildError, ScopeError) as exc:
+                return tool_error(str(exc))
+
         if action in STRUCTURE_ACTIONS:
             try:
                 policy = Scope(_load_config())
@@ -1875,7 +1887,7 @@ _ROLES_MEMBERS_SCHEMA = {
     "description": (
         "Manage Discord roles (name, color, permissions, hoist, mentionable, ordering), "
         "invites, audit logs, members, native AutoMod rules and scheduled events. "
-        "Actions: list_roles(guild_id), inspect_permissions(guild_id or channel_id, user_id or role_id?, implicit?) [read computed Discord permissions; omit subject to inspect the current bot], "
+        "Actions: list_guilds(after?) [discover the bot’s servers without an ID; follow next_after if incomplete], get_guild(guild_id) [server details and approximate counts], list_roles(guild_id), inspect_permissions(guild_id or channel_id, user_id or role_id?, implicit?) [read computed Discord permissions; omit subject to inspect the current bot], "
         "inspect_capabilities(guild_id or channel_id) [read bot permissions and application intent access; advisory only], "
         "inspect_hierarchy(guild_id, role_id?, user_id?) [read bot rank and role/member eligibility; does not grant permissions], "
         "create_role(guild_id, name, color, permissions), "
@@ -1905,7 +1917,7 @@ _ROLES_MEMBERS_SCHEMA = {
             "action": {
                 "type": "string",
                 "enum": [
-                    "list_roles", "reorder_roles", "member_info", "inspect_permissions", "inspect_hierarchy", "inspect_capabilities",
+                    "list_guilds", "get_guild", "list_roles", "reorder_roles", "member_info", "inspect_permissions", "inspect_hierarchy", "inspect_capabilities",
                     "create_role", "update_role", "delete_role",
                     "assign_role", "remove_role",
                     "create_invite", "list_invites", "revoke_invite", "list_audit_log",
@@ -2016,7 +2028,7 @@ def register(ctx: Any) -> None:
         handler=_registered_roles_handler,
         requires_env=["DISCORD_BOT_TOKEN"],
         emoji="🎭",
-        description="Discord roles and member management",
+        description="Discord server discovery, roles and member management",
     )
     register_skill = getattr(ctx, "register_skill", None)
     if callable(register_skill):
