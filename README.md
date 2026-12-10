@@ -10,6 +10,16 @@ It adds two tools to Hermes through its public plugin API. Your existing Discord
 
 [Install](#install) · [Usage](#usage) · [Configuration](#configuration) · [Tool reference](docs/reference.md) · [Changelog](CHANGELOG.md)
 
+## Purpose and use cases
+
+Make Discord administration available through the native Hermes plugin interface while retaining the existing bot integration, authorization and Discord permission boundaries.
+
+Typical use cases:
+
+- Audit role permissions and channel overwrites before reorganizing a community.
+- Create and arrange channels, categories, threads, and forum posts.
+- Manage moderation workflows, member roles, and authorized server announcements.
+
 ## Features
 
 | Area | What you can do |
