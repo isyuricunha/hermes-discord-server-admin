@@ -63,6 +63,7 @@ from .thread_management import ACTIONS as THREAD_ACTIONS, execute as manage_thre
 from .forums import ACTIONS as FORUM_ACTIONS, execute as manage_forum, ForumError, ForumWriteUnconfirmed
 from .embeds import validate_embeds, embed_schema, EmbedError
 from .attachments import upload_paths, metadata as attachment_metadata, AttachmentError
+from .message_media import project_message_content, message_read_warnings
 from .admin_common import AdminError, uncertain as admin_uncertain
 from .automod import ACTIONS as AUTOMOD_ACTIONS, READ as AUTOMOD_READ, execute as manage_automod
 from .scheduled_events import ACTIONS as EVENT_ACTIONS, READ as EVENT_READ, execute as manage_event
@@ -857,41 +858,21 @@ def _message_summary(msg: Any, channel_id: str, expected_id: str | None = None) 
                 and (msg["id"] != expected_id or msg.get("channel_id") != channel_id))):
         raise InputValidationError("Discord did not confirm the expected message identity.")
     author = msg.get("author") or {}
-    attachments = msg.get("attachments")
-    embeds = msg.get("embeds")
     reactions = msg.get("reactions")
-    content = msg.get("content")
-    # Missing fields are unknown, not evidence that a message has no media.
-    attachment_items = None if not isinstance(attachments, list) else [
-        {key: item[key] for key in ("id", "filename", "description", "content_type",
-                                  "size", "width", "height", "url", "proxy_url", "flags")
-         if key in item}
-        for item in attachments if isinstance(item, dict)
-    ]
-    embed_items = None if not isinstance(embeds, list) else [
-        {**{key: item[key] for key in ("type", "title", "description", "url") if key in item},
-         **{key: {field: item[key][field] for field in ("url", "proxy_url", "width", "height")
-                  if field in item[key]}
-            for key in ("image", "thumbnail", "video") if isinstance(item.get(key), dict)}}
-        for item in embeds if isinstance(item, dict)
-    ]
     reaction_items = None if not isinstance(reactions, list) else [
         {**{key: item[key] for key in ("count", "count_details", "me", "me_burst") if key in item},
          "emoji": {key: item["emoji"][key] for key in ("id", "name", "animated")
                    if key in item["emoji"]} if isinstance(item.get("emoji"), dict) else None}
         for item in reactions if isinstance(item, dict)
     ]
-    result = {
+    return {
+        **project_message_content(msg),
         "id": msg["id"], "channel_id": channel_id,
         "author": author.get("username"), "author_id": author.get("id"),
-        "content": content, "timestamp": msg.get("timestamp"),
+        "content": msg.get("content"), "timestamp": msg.get("timestamp"),
         "edited_timestamp": msg.get("edited_timestamp"),
-        "attachments": attachment_items, "embeds": embed_items, "reactions": reaction_items,
-        "type": msg.get("type"),
+        "reactions": reaction_items, "type": msg.get("type"),
     }
-    if not content and not attachment_items and not embed_items:
-        result["content_visibility"] = "unknown_or_empty"
-    return result
 
 
 def _message_receipt(msg: Any, channel_id: str, expected_id: str | None = None) -> str:
@@ -1398,7 +1379,8 @@ def _channels_impl(args: Dict[str, Any], *, approved_action=None, **_kw: Any) ->
         if action == "get_message":
             channel_id, message_id = args["channel_id"], args["message_id"]
             msg = _discord_request("GET", f"/channels/{channel_id}/messages/{message_id}", token)
-            return tool_result(success=True, message=_message_summary(msg, channel_id, message_id))
+            summary = _message_summary(msg, channel_id, message_id)
+            return tool_result(success=True, message=summary, warnings=message_read_warnings([summary]))
 
         if action == "list_messages":
             limit = int(args.get("limit") or 20)
@@ -1410,7 +1392,8 @@ def _channels_impl(args: Dict[str, Any], *, approved_action=None, **_kw: Any) ->
             msgs = _discord_request("GET", f"/channels/{channel_id}/messages?{query}", token)
             if not isinstance(msgs, list):
                 return tool_error("Discord returned an invalid message history.")
-            return tool_result(success=True, messages=[_message_summary(m, channel_id) for m in msgs])
+            summaries = [_message_summary(m, channel_id) for m in msgs]
+            return tool_result(success=True, messages=summaries, warnings=message_read_warnings(summaries))
 
         return tool_error(f"Unknown discord_channels action: {action}")
 
@@ -1841,9 +1824,9 @@ _CHANNELS_SCHEMA = {
         "delete_message(channel_id, message_id), bulk_delete_messages(channel_id, message_ids, reason?) [2-100 recent IDs; requires native approval or config opt-in], "
         "add_reaction(channel_id, message_id, emoji), remove_own_reaction(channel_id, message_id, emoji), "
         "remove_user_reaction(channel_id, message_id, emoji, user_id), list_reaction_users(channel_id, message_id, emoji, limit?, after?, reaction_type?). "
-        "list_messages(channel_id, limit?, before?, after?, around?) [read channel history with author IDs, attachments, embeds and reactions]. "
+        "list_messages(channel_id, limit?, before?, after?, around?) [read channel history with author IDs, attachments, embeds, component media, forwarded snapshots, reactions and visibility warnings]. "
         "get_message(channel_id, message_id) [read one exact message with the same metadata; refresh expiring attachment URLs]. "
-        "Use native vision_analyze on a relevant image URL when visual identity matters. Empty or unavailable content may reflect MESSAGE_CONTENT restrictions; never guess a reaction target or search for bot credentials. "
+        "Inspect message_snapshots and component_media, not just attachments. Media metadata is not visual verification. Use native vision_analyze on the Discord CDN inspection_url when needed. Respect warnings: if content or media is unavailable and the target is ambiguous, ask for the exact message link/ID; never guess, broaden reactions, or search for credentials. React to the enclosing forwarded post ID, not its source ID. "
         "Server structure: export_server_structure(guild_id), plan_server_structure(guild_id, desired_structure), apply_server_structure(guild_id, desired_structure, plan_id) [apply reviewed plan; no deletion]. "
         "For member_info use the actual guild and user snowflake IDs; do not guess or retry Unknown Member unchanged. "
         "Sensitive registered tool calls use the native Hermes approval gate unless a destructive action is explicitly preauthorized. Every mutating action accepts dry_run:true to preview without executing. Operator scope may deny actions or resources; a preview is not authorization. For new or redesigned embeds, announcements or rich posts, load discord-server-admin:administering-discord and its embed-design reference before composing. Prefer concise mobile-first copy, inline facts, labeled links and a useful main image. Load the skill also for complex administration or uncertain writes."
