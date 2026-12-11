@@ -166,6 +166,7 @@ discord_server_admin:
   scope:
     allowed_actions:
       - list_messages
+      - get_message
       - get_channel
     allowed_guild_ids:
       - "123456789012345678"

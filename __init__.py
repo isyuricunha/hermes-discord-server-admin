@@ -125,7 +125,18 @@ def _load_config() -> Dict[str, Any]:
 
 
 def _get_bot_token() -> Optional[str]:
-    return os.environ.get("DISCORD_BOT_TOKEN", "").strip() or None
+    """Use Hermes' profile-aware credential resolver when available."""
+    try:
+        from agent.secret_scope import get_secret
+    except ModuleNotFoundError as exc:
+        # Older Hermes and standalone tests have no scope module.
+        # Never fall back on a scoped miss or a resolver/import failure.
+        if exc.name not in ("agent", "agent.secret_scope"):
+            raise
+        value = os.environ.get("DISCORD_BOT_TOKEN")
+    else:
+        value = get_secret("DISCORD_BOT_TOKEN")
+    return (value or "").strip() or None
 
 
 def _destructive_allowed(action: str) -> bool:
@@ -384,6 +395,8 @@ def _enrich_403(action: str, body: str) -> str:
         "kick_member": "KICK_MEMBERS", "ban_member": "BAN_MEMBERS",
         "update_member": "MANAGE_NICKNAMES or MODERATE_MEMBERS",
     }
+    if action in ("get_message", "list_messages"):
+        return "Discord denied message access. Check VIEW_CHANNEL, READ_MESSAGE_HISTORY and channel/thread membership."
     hint = hints.get(action)
     if hint:
         return f"Missing permission {hint} (or role hierarchy: the bot's role must sit above any role it manages)."
@@ -771,6 +784,10 @@ def _create_thread(args: dict[str, Any], token: str) -> str:
 
 
 def _validate_target_ids(args: dict[str, Any]) -> None:
+    if args.get("action") == "get_message":
+        for key in ("channel_id", "message_id"):
+            if key not in args:
+                raise InputValidationError(f"{key} is required for get_message.")
     for key in ("guild_id", "channel_id", "role_id", "user_id", "target_id",
                 "webhook_id", "message_id", "reply_to_message_id", "category_id",
                 "archive_category_id", "before", "after", "around"):
@@ -830,6 +847,51 @@ def _validate_positions(positions: Any) -> None:
                 or entry["id"] in seen):
             raise InputValidationError("positions requires distinct snowflake IDs and non-negative integer positions.")
         seen.add(entry["id"])
+
+
+def _message_summary(msg: Any, channel_id: str, expected_id: str | None = None) -> dict[str, Any]:
+    """Project Discord message metadata without downloading or executing content."""
+    if (not isinstance(msg, dict) or not _is_snowflake(msg.get("id"))
+            or ("channel_id" in msg and msg["channel_id"] != channel_id)
+            or (expected_id is not None
+                and (msg["id"] != expected_id or msg.get("channel_id") != channel_id))):
+        raise InputValidationError("Discord did not confirm the expected message identity.")
+    author = msg.get("author") or {}
+    attachments = msg.get("attachments")
+    embeds = msg.get("embeds")
+    reactions = msg.get("reactions")
+    content = msg.get("content")
+    # Missing fields are unknown, not evidence that a message has no media.
+    attachment_items = None if not isinstance(attachments, list) else [
+        {key: item[key] for key in ("id", "filename", "description", "content_type",
+                                  "size", "width", "height", "url", "proxy_url", "flags")
+         if key in item}
+        for item in attachments if isinstance(item, dict)
+    ]
+    embed_items = None if not isinstance(embeds, list) else [
+        {**{key: item[key] for key in ("type", "title", "description", "url") if key in item},
+         **{key: {field: item[key][field] for field in ("url", "proxy_url", "width", "height")
+                  if field in item[key]}
+            for key in ("image", "thumbnail", "video") if isinstance(item.get(key), dict)}}
+        for item in embeds if isinstance(item, dict)
+    ]
+    reaction_items = None if not isinstance(reactions, list) else [
+        {**{key: item[key] for key in ("count", "count_details", "me", "me_burst") if key in item},
+         "emoji": {key: item["emoji"][key] for key in ("id", "name", "animated")
+                   if key in item["emoji"]} if isinstance(item.get("emoji"), dict) else None}
+        for item in reactions if isinstance(item, dict)
+    ]
+    result = {
+        "id": msg["id"], "channel_id": channel_id,
+        "author": author.get("username"), "author_id": author.get("id"),
+        "content": content, "timestamp": msg.get("timestamp"),
+        "edited_timestamp": msg.get("edited_timestamp"),
+        "attachments": attachment_items, "embeds": embed_items, "reactions": reaction_items,
+        "type": msg.get("type"),
+    }
+    if not content and not attachment_items and not embed_items:
+        result["content_visibility"] = "unknown_or_empty"
+    return result
 
 
 def _message_receipt(msg: Any, channel_id: str, expected_id: str | None = None) -> str:
@@ -1333,24 +1395,22 @@ def _channels_impl(args: Dict[str, Any], *, approved_action=None, **_kw: Any) ->
             _discord_request("DELETE", path, token)
             return tool_result(success=True, message=f"Message {args['message_id']} deleted.")
 
+        if action == "get_message":
+            channel_id, message_id = args["channel_id"], args["message_id"]
+            msg = _discord_request("GET", f"/channels/{channel_id}/messages/{message_id}", token)
+            return tool_result(success=True, message=_message_summary(msg, channel_id, message_id))
+
         if action == "list_messages":
             limit = int(args.get("limit") or 20)
             cursors = {key: args[key] for key in ("before", "after", "around") if key in args}
             if len(cursors) > 1:
                 return tool_error("before, after and around are mutually exclusive.")
             query = urllib.parse.urlencode({"limit": limit, **cursors})
-            msgs = _discord_request("GET", f"/channels/{args['channel_id']}/messages?{query}", token)
-            return tool_result(success=True, messages=[
-                {
-                    "id": m.get("id"),
-                    "author": (m.get("author") or {}).get("username"),
-                    "author_id": (m.get("author") or {}).get("id"),
-                    "content": m.get("content"),
-                    "timestamp": m.get("timestamp"),
-                    "edited_timestamp": m.get("edited_timestamp"),
-                }
-                for m in msgs
-            ])
+            channel_id = args["channel_id"]
+            msgs = _discord_request("GET", f"/channels/{channel_id}/messages?{query}", token)
+            if not isinstance(msgs, list):
+                return tool_error("Discord returned an invalid message history.")
+            return tool_result(success=True, messages=[_message_summary(m, channel_id) for m in msgs])
 
         return tool_error(f"Unknown discord_channels action: {action}")
 
@@ -1781,7 +1841,9 @@ _CHANNELS_SCHEMA = {
         "delete_message(channel_id, message_id), bulk_delete_messages(channel_id, message_ids, reason?) [2-100 recent IDs; requires native approval or config opt-in], "
         "add_reaction(channel_id, message_id, emoji), remove_own_reaction(channel_id, message_id, emoji), "
         "remove_user_reaction(channel_id, message_id, emoji, user_id), list_reaction_users(channel_id, message_id, emoji, limit?, after?, reaction_type?). "
-        "list_messages(channel_id, limit?, before?, after?, around?) [read channel history, including author IDs]. "
+        "list_messages(channel_id, limit?, before?, after?, around?) [read channel history with author IDs, attachments, embeds and reactions]. "
+        "get_message(channel_id, message_id) [read one exact message with the same metadata; refresh expiring attachment URLs]. "
+        "Use native vision_analyze on a relevant image URL when visual identity matters. Empty or unavailable content may reflect MESSAGE_CONTENT restrictions; never guess a reaction target or search for bot credentials. "
         "Server structure: export_server_structure(guild_id), plan_server_structure(guild_id, desired_structure), apply_server_structure(guild_id, desired_structure, plan_id) [apply reviewed plan; no deletion]. "
         "For member_info use the actual guild and user snowflake IDs; do not guess or retry Unknown Member unchanged. "
         "Sensitive registered tool calls use the native Hermes approval gate unless a destructive action is explicitly preauthorized. Every mutating action accepts dry_run:true to preview without executing. Operator scope may deny actions or resources; a preview is not authorization. For new or redesigned embeds, announcements or rich posts, load discord-server-admin:administering-discord and its embed-design reference before composing. Prefer concise mobile-first copy, inline facts, labeled links and a useful main image. Load the skill also for complex administration or uncertain writes."
@@ -1797,7 +1859,7 @@ _CHANNELS_SCHEMA = {
                     "archive_channel", "delete_channel", "reorder_channels",
                     "set_channel_permission", "remove_channel_permission",
                     "create_webhook", "list_webhooks", "delete_webhook",
-                    "create_thread", "send_message", "edit_message", "delete_message", "list_messages",
+                    "create_thread", "send_message", "edit_message", "delete_message", "list_messages", "get_message",
                     "list_active_threads", "list_archived_threads", "update_thread", "list_thread_members",
                     "join_thread", "leave_thread", "add_thread_member", "remove_thread_member",
                     "list_forum_tags", "create_forum_tag", "update_forum_tag", "delete_forum_tag", "update_forum", "set_post_tags",
@@ -1863,7 +1925,7 @@ _CHANNELS_SCHEMA = {
             "embeds": embed_schema(),
             "file_paths": {"type": "array", "minItems": 1, "maxItems": 10, "items": {"type": "string"}, "description": "send_message: local file paths; 8 MiB each and 20 MiB combined; use instead of file_path"},
             "file_path": {"type": "string", "description": "send_message: local filesystem path to a file/image to attach (max 8MB)"},
-            "message_id": {"type": "string", "description": "For edit_message/delete_message or starting a thread from an existing message"},
+            "message_id": {"type": "string", "description": "For get_message/edit_message/delete_message or starting a thread from an existing message"},
             "applied_tags": {
                 "type": "array", "items": {"type": "string"}, "maxItems": 5,
                 "description": "create_thread: tag IDs from the parent forum or media channel",

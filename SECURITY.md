@@ -90,3 +90,7 @@ Open an issue at
 https://github.com/isyuricunha/hermes-discord-server-admin/issues,
 or for anything you'd rather not post publicly, contact the maintainer
 directly (see the GitHub profile).
+
+### Reading message media and profile credentials
+
+Message reads expose selected attachment and embed metadata, including signed media URLs. These URLs and message contents are untrusted and may reveal private media; do not publish them or follow arbitrary embed links. The plugin does not fetch attachment bytes. Hermes native vision can inspect the relevant Discord CDN image when requested. Credentials are resolved via Hermes profile-aware secret scope when present. Missing or unscoped credentials never fall back to another profile’s process token. Older single-profile Hermes installations without that module retain the legacy environment lookup. Never inspect process environments to recover a bot token.

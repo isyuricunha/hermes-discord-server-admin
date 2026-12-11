@@ -6,7 +6,7 @@ from typing import Any, TypeGuard
 READ_ACTIONS = frozenset({
     "list_guilds", "get_guild",
     "list_channels", "list_categories", "get_channel", "list_channel_permissions",
-    "list_webhooks", "list_messages", "list_roles", "member_info", "list_invites",
+    "list_webhooks", "list_messages", "get_message", "list_roles", "member_info", "list_invites",
     "list_audit_log", "inspect_permissions", "inspect_hierarchy", "inspect_capabilities",
     "list_active_threads", "list_archived_threads", "list_thread_members", "list_forum_tags", "list_automod_rules", "get_automod_rule",
     "list_scheduled_events", "get_scheduled_event", "list_event_users",
@@ -16,7 +16,7 @@ CHANNEL_ACTIONS = frozenset({
     "get_channel", "list_channel_permissions", "update_channel", "archive_channel",
     "delete_channel", "set_channel_permission", "remove_channel_permission",
     "create_webhook", "list_webhooks", "send_message", "edit_message", "delete_message",
-    "list_messages", "create_thread", "create_invite", "list_archived_threads",
+    "list_messages", "get_message", "create_thread", "create_invite", "list_archived_threads",
     "update_thread", "list_thread_members", "join_thread", "leave_thread",
     "add_thread_member", "remove_thread_member",
     "list_forum_tags", "create_forum_tag", "update_forum_tag", "delete_forum_tag", "update_forum", "set_post_tags",

@@ -25,6 +25,7 @@ discord_server_admin:
     allowed_actions:
       - send_message
       - list_messages
+      - get_message
     allowed_guild_ids:
       - "123456789012345678"
     allowed_channel_ids:
