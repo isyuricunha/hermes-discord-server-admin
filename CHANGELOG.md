@@ -2,6 +2,29 @@
 
 <!-- version list -->
 
+## v1.10.0 (2026-12-11)
+
+### Bug Fixes
+
+- Resolve media in forwarded Discord messages and Components V2
+  ([`290cf81`](https://github.com/isyuricunha/hermes-discord-server-admin/commit/290cf8171f93b844140f458f1603382f57b33fed))
+
+### Continuous Integration
+
+- Upgrade GitHub Actions to Node.js 24 runtimes
+  ([`b2275f9`](https://github.com/isyuricunha/hermes-discord-server-admin/commit/b2275f9f3fe0432611fb435634ce2b07fe9eeadd))
+
+### Documentation
+
+- Describe plugin purpose and practical use cases
+  ([`61970ee`](https://github.com/isyuricunha/hermes-discord-server-admin/commit/61970ee6186fd9c3ae96d03fe066d1cc188a0227))
+
+### Features
+
+- Expose Discord message media and exact message reads
+  ([`99c21af`](https://github.com/isyuricunha/hermes-discord-server-admin/commit/99c21af29d071bb9bc15dbef1b77a6b93e111d29))
+
+
 ## v1.9.0 (2026-11-30)
 
 ### Features
